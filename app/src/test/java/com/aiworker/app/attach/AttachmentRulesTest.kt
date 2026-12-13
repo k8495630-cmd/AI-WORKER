@@ -55,7 +55,8 @@ class AttachmentRulesTest {
         // Word ka text inline nahi jaata, size gina nahi jaata
         val doc = Attachment(AttachKind.DOCX, "d.docx", "x", "", 20 * MB, "text")
         assertNull(AttachmentRules.checkTotal(listOf(doc, img)))
-        assertNotNull(AttachmentRules.checkTotal(List(11) { img }))
+        // App ki taraf se ginti par koi rok nahi (sirf kul size)
+        assertNull(AttachmentRules.checkTotal(List(30) { img.copy(size = 100 * 1024) }))
     }
 
     @Test fun imageScaling() {

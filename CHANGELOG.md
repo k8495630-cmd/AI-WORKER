@@ -8,7 +8,7 @@
 
 ### Attachments → Gemini multimodal
 - Camera (TakePicture via FileProvider), gallery (one or many photos), PDF, Word .docx (text from word/document.xml), Excel .xlsx (shared strings + sheet cells → tab text), video (inline up to 14 MB, Hindi error above), audio recording (MediaRecorder m4a, playback) and audio files, other text files, location (LocationManager, permission asked; lat/long + Google Maps link).
-- Photos are EXIF-rotated and downscaled to 1600 px JPEG. Files are copied into the app (files/attachments) — URIs are never sent as text. Images/PDF/video/audio go as `inline_data` parts, streamed as base64 (fixed-length request, no giant string in memory). Total inline cap 14 MB (Gemini 20 MB request limit incl. base64), max 10 files, Hindi errors.
+- Photos are EXIF-rotated and downscaled to 1600 px JPEG. Files are copied into the app (files/attachments) — URIs are never sent as text. Images/PDF/video/audio go as `inline_data` parts, streamed as base64 (fixed-length request, no giant string in memory). Total inline cap 14 MB per message (Gemini 20 MB request limit incl. base64), no limit on number of files, Hindi errors.
 - Attachment chips with remove; messages show photo thumbnails (tap to open), file names, audio play button, location link.
 
 ### Replies, voice, languages
@@ -26,6 +26,11 @@
 - Also kept: permanently deleting/closing an account asks first (irreversible).
 - OTP / CAPTCHA / password / PIN / CVV / card numbers are always handed to the user and never typed by the AI; dangerous/illegal goals stay blocked; non-http links blocked.
 - Same rule for chat phone actions (`ChatActionPolicy`): only payment links need approval.
+
+### Free, no limits, new icon
+- Every feature is free and unlocked: no premium tier, no paywall, no in-app purchases or billing library, no app-side caps on chats, messages, attachment count, history, tasks or languages. Only technical ceiling: one message's inline files ≤ 14 MB (Gemini's 20 MB request limit incl. base64); more files can go in the next message. Agent step limit is loop protection only (now up to 150, active time scales ~30 s/step).
+- Gemini 429 / free-quota: friendly message "Google ki free limit abhi bhar gayi, thodi der baad try karein" and automatic retry with backoff (5 s → 15 s → 30 s, then fallback models); the agent treats it as retryable instead of failing the task.
+- New launcher icon (glowing blue-purple orb on dark navy): mipmap PNGs mdpi–xxxhdpi, round icon, adaptive icon (foreground PNG + #030E28 background). Same logo in chat header, empty state, drawer and agent dashboard.
 
 ### Settings
 - Language (reply + mic), voice (reply on/off, voice choice, test), Live voice auto-listen, model picker + custom model, storage (cache clear incl. WebView cache, delete unused attachment files, sizes), chat history (count, delete all, chat→agent routing toggle).

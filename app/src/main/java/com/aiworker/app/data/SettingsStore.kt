@@ -59,8 +59,8 @@ class SettingsStore(ctx: Context) {
         set(v) { prefs.edit().putBoolean("memory_enabled", v).apply(); _memory.value = v }
 
     var maxSteps: Int
-        get() = prefs.getInt("max_steps", 25).coerceIn(5, 40)
-        set(v) = prefs.edit().putInt("max_steps", v.coerceIn(5, 40)).apply()
+        get() = prefs.getInt("max_steps", 25).coerceIn(5, 150)
+        set(v) = prefs.edit().putInt("max_steps", v.coerceIn(5, 150)).apply()
 
     // ---------------- v4 ----------------
 

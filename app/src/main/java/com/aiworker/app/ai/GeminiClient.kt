@@ -27,7 +27,7 @@ class GeminiClient(private val apiKey: String, private val model: String) : LlmC
     data class InlineFile(val mime: String, val path: String)
 
     /** Status batane ke liye: attempt (1 se shuru), kaunsa model, fallback hai ya nahi. */
-    data class Status(val attempt: Int, val model: String, val isFallback: Boolean)
+    data class Status(val attempt: Int, val model: String, val isFallback: Boolean, val rateLimited: Boolean = false)
 
     override suspend fun generate(
         system: String,
@@ -41,11 +41,11 @@ class GeminiClient(private val apiKey: String, private val model: String) : LlmC
         for ((mi, m) in models.withIndex()) {
             val isFallback = mi > 0
             // Primary model: 1 + 3 retries. Fallback models: 1 + 1 retry (taaki bahut der na lage).
-            val delays = if (isFallback) FALLBACK_DELAYS_MS else RETRY_DELAYS_MS
             var attempt = 0
+            var rateLimited = false
             while (true) {
                 attempt++
-                onStatus?.invoke(Status(attempt, m, isFallback))
+                onStatus?.invoke(Status(attempt, m, isFallback, rateLimited))
                 try {
                     return callOnce(m, system, turns, json)
                 } catch (e: GeminiException) {
@@ -54,10 +54,23 @@ class GeminiClient(private val apiKey: String, private val model: String) : LlmC
                     Log.w(TAG, "Gemini fail model=$m attempt=$attempt kind=${e.kind} http=${e.httpCode}: ${e.detail}", e)
                     when (e.kind) {
                         GeminiException.Kind.BAD_KEY, GeminiException.Kind.LOCATION -> throw e // dobara se fayda nahi
-                        GeminiException.Kind.MODEL_NOT_FOUND, GeminiException.Kind.QUOTA,
+                        GeminiException.Kind.MODEL_NOT_FOUND,
                         GeminiException.Kind.BAD_REQUEST -> break // agla model try karo
+                        GeminiException.Kind.QUOTA -> {
+                            // Google ki free limit (429): rokte nahi, ruk-ruk kar (backoff) apne aap dobara koshish
+                            rateLimited = true
+                            val qd = if (isFallback) QUOTA_FALLBACK_DELAYS_MS else QUOTA_DELAYS_MS
+                            if (attempt > qd.size) break
+                            delay(qd[attempt - 1])
+                        }
                         GeminiException.Kind.BUSY, GeminiException.Kind.NETWORK,
                         GeminiException.Kind.EMPTY -> {
+                            if (e.httpCode == 429) rateLimited = true
+                            val delays = when {
+                                e.httpCode == 429 -> if (isFallback) QUOTA_FALLBACK_DELAYS_MS else QUOTA_DELAYS_MS
+                                isFallback -> FALLBACK_DELAYS_MS
+                                else -> RETRY_DELAYS_MS
+                            }
                             if (attempt > delays.size) break
                             delay(delays[attempt - 1])
                         }
@@ -207,6 +220,9 @@ class GeminiClient(private val apiKey: String, private val model: String) : LlmC
         val FALLBACK_MODELS = listOf("gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-flash-latest")
         private val RETRY_DELAYS_MS = longArrayOf(1000, 3000, 6000)
         private val FALLBACK_DELAYS_MS = longArrayOf(1000)
+        /** 429 / free limit: zyada der ruk kar (5s, 15s, 30s) dobara. */
+        private val QUOTA_DELAYS_MS = longArrayOf(5000, 15000, 30000)
+        private val QUOTA_FALLBACK_DELAYS_MS = longArrayOf(10000)
         private const val PLACEHOLDER_PREFIX = "@@AIW_INLINE_"
         private const val PLACEHOLDER_SUFFIX = "@@"
 

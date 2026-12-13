@@ -179,7 +179,7 @@ fun ChatScreen(
             } else f.delete()
         }
     }
-    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
         vm.addUris(uris)
     }
     val docsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -346,7 +346,7 @@ fun ChatScreen(
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             AttachMenuItem("कैमरा से फ़ोटो", Icons.Filled.PhotoCamera) { menuOpen = false; openCamera() }
-                            AttachMenuItem("गैलरी (एक या कई फ़ोटो)", Icons.Filled.PhotoLibrary) {
+                            AttachMenuItem("गैलरी (एक या कई फ़ोटो, कोई सीमा नहीं)", Icons.Filled.PhotoLibrary) {
                                 menuOpen = false
                                 runCatching { galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                             }
@@ -411,7 +411,7 @@ private fun AttachMenuItem(text: String, icon: ImageVector, onClick: () -> Unit)
 private fun EmptyState(hasKey: Boolean, onPick: (String) -> Unit, onOpenSettings: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center) {
-        Icon(Icons.Filled.AutoAwesome, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
+        AppLogo(96.dp)
         Spacer(Modifier.height(12.dp))
         Text("Hello! मैं AI WORKER हूँ", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center)

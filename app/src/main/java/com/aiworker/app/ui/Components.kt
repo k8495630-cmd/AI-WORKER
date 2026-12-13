@@ -97,9 +97,12 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun AppLogo(size: Dp = 48.dp) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(size / 3)).background(Brand.gradient), contentAlignment = Alignment.Center) {
-        Icon(Icons.Filled.SmartToy, contentDescription = "AI Worker", tint = Color.White, modifier = Modifier.size(size * 0.58f))
-    }
+    // v4: naya logo (neeli-baingani chamakti orb)
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(com.aiworker.app.R.drawable.ai_worker_logo),
+        contentDescription = "AI Worker",
+        modifier = Modifier.size(size).clip(RoundedCornerShape(size / 4))
+    )
 }
 
 /** Bada mic button, sunte waqt dhadakta (pulse) hai. */

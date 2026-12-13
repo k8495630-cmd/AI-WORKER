@@ -169,8 +169,12 @@ private fun AppRoot(lang: String, openTaskId: Long, onTaskOpened: () -> Unit) {
                 if (route == R_CHAT) {
                     TopAppBar(
                         title = {
-                            Text(conversation?.title ?: "AI WORKER", maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                AppLogo(30.dp)
+                                androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
+                                Text(conversation?.title ?: "AI WORKER", maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            }
                         },
                         navigationIcon = {
                             IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Filled.Menu, "Menu") }

@@ -137,8 +137,9 @@ object ErrorHandler {
         if (g != null) {
             return when (g.kind) {
                 GeminiException.Kind.NETWORK -> Decision(Kind.NETWORK, msg)
-                GeminiException.Kind.BUSY, GeminiException.Kind.EMPTY -> Decision(Kind.RETRYABLE, msg)
-                GeminiException.Kind.BAD_KEY, GeminiException.Kind.QUOTA, GeminiException.Kind.LOCATION,
+                // Free limit (429) bhi dobara koshish layak hai — task band nahi karte
+                GeminiException.Kind.BUSY, GeminiException.Kind.EMPTY, GeminiException.Kind.QUOTA -> Decision(Kind.RETRYABLE, msg)
+                GeminiException.Kind.BAD_KEY, GeminiException.Kind.LOCATION,
                 GeminiException.Kind.MODEL_NOT_FOUND, GeminiException.Kind.BAD_REQUEST -> Decision(Kind.FATAL, msg)
             }
         }

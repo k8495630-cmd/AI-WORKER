@@ -27,7 +27,7 @@ class AudioRecorder(private val ctx: Context) {
             r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             r.setAudioSamplingRate(44100)
             r.setAudioEncodingBitRate(64000)
-            r.setMaxDuration(10 * 60 * 1000)
+            r.setMaxDuration(28 * 60 * 1000) // 64 kbps par ~14 MB (Gemini inline seema)
             r.setOutputFile(f.absolutePath)
             r.prepare()
             r.start()

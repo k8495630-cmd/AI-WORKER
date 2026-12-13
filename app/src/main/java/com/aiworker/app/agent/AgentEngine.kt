@@ -63,7 +63,11 @@ class AgentEngine(
             if (key.isBlank()) null else GeminiClient(key, app.settings.model)
         },
         online = network.online,
-        limitsProvider = { TaskLimits(maxSteps = app.settings.maxSteps) },
+        // Loop/atkav se bachav ke liye seema, user khud badha sakta hai; samay steps ke saath badhta hai (har step ~30s)
+        limitsProvider = {
+            val steps = app.settings.maxSteps
+            TaskLimits(maxSteps = steps, maxActiveMillis = maxOf(10 * 60_000L, steps * 30_000L))
+        },
         listener = listener,
         memoryEnabled = { app.settings.memoryEnabled }
     )

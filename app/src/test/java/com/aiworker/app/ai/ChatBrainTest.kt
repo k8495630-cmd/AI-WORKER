@@ -99,4 +99,12 @@ class ChatBrainTest {
         assertEquals("ja", Languages.detectForSpeech("こんにちは", "hi"))
         assertEquals("ur", Languages.detectForSpeech("السلام علیکم", "hi"))
     }
+
+    @Test fun rateLimitIsFriendlyAndRetryable() {
+        val q = GeminiException(GeminiException.Kind.QUOTA, 429, "per day")
+        assertEquals(AiErrors.RATE_LIMIT_HI, AiErrors.friendly(q, "hi"))
+        assertEquals(AiErrors.RATE_LIMIT_HI, AiErrors.friendly(GeminiException(GeminiException.Kind.BUSY, 429, "x"), "hi"))
+        assertTrue(AiErrors.status(GeminiClient.Status(2, "m", false, rateLimited = true), "hi").startsWith(AiErrors.RATE_LIMIT_HI))
+        assertEquals(com.aiworker.app.agent.ErrorHandler.Kind.RETRYABLE, com.aiworker.app.agent.ErrorHandler.classify(q).kind)
+    }
 }

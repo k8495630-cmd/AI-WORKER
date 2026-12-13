@@ -157,11 +157,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun addAttachment(a: Attachment): Boolean {
         val cur = attachments.value
-        if (cur.size >= AttachmentRules.MAX_COUNT) {
-            notice("एक बार में ज़्यादा से ज़्यादा ${AttachmentRules.MAX_COUNT} फ़ाइलें जोड़ सकते हैं।")
-            AttachmentProcessor.deletePaths(listOf(a.path))
-            return false
-        }
         val next = cur + a
         AttachmentRules.checkTotal(next)?.let {
             notice(it)
@@ -254,7 +249,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     ChatMessageEntity(text = msg, fromUser = true, conversationId = cid, attachments = Attachment.listToJson(atts))
                 )
                 convDao.touch(cid)
-                val history = chatDao.lastIn(cid, 13).reversed().dropLast(1).map { historyTurn(it) }
+                val history = chatDao.lastIn(cid, 31).reversed().dropLast(1).map { historyTurn(it) }
                 val decision = ChatBrain(client(), core.settings.replyLang)
                     .decide(history, currentTurn(msg, atts)) { st ->
                         progress.value = if (st.attempt <= 1 && !st.isFallback) "AI सोच रहा है..." else AiErrors.status(st, lang)

@@ -3,8 +3,9 @@ package com.aiworker.app.attach
 /**
  * Attachment ke niyam (size, prakaar). Android par nirbhar nahi, isliye unit test ho sakta hai.
  *
- * Gemini inline_data ki poori request 20 MB tak ho sakti hai, aur base64 se size ~33% badhta hai,
- * isliye asli files ka kul size 14 MB tak rakha hai.
+ * App khud koi limit/paywall nahi lagata. Sirf ek takneeki seema: Gemini inline_data ki poori request
+ * 20 MB tak ho sakti hai, aur base64 se size ~33% badhta hai, isliye ek message mein asli files ka kul size 14 MB tak.
+ * Zyada files alag-alag messages mein bhej sakte hain.
  */
 object AttachmentRules {
     const val MB = 1024L * 1024L
@@ -16,8 +17,10 @@ object AttachmentRules {
     const val MAX_IMAGE_SOURCE_BYTES = 40 * MB
     const val MAX_DOC_SOURCE_BYTES = 25 * MB
     const val MAX_TEXT_SOURCE_BYTES = 5 * MB
-    const val MAX_COUNT = 10
-    const val MAX_TEXT_CHARS = 60_000
+    /** App ki taraf se files ki ginti par koi rok nahi (sirf Gemini ki 20 MB request seema). */
+    const val MAX_COUNT = Int.MAX_VALUE
+    /** Bahut lambi file ka text: Gemini ke context (~1M token) ke andar rehne ke liye. */
+    const val MAX_TEXT_CHARS = 500_000
     const val IMAGE_MAX_SIDE = 1600
 
     private val TEXT_EXT = setOf(
@@ -91,7 +94,6 @@ object AttachmentRules {
 
     /** Bhejne se pehle poori list ki jaanch. null = theek. */
     fun checkTotal(list: List<Attachment>): String? {
-        if (list.size > MAX_COUNT) return "एक बार में ज़्यादा से ज़्यादा $MAX_COUNT फ़ाइलें भेज सकते हैं।"
         val inline = list.filter { it.kind.inline }.sumOf { it.size }
         if (inline > MAX_TOTAL_INLINE_BYTES) {
             val mb = "%.1f".format(inline / MB.toDouble())

@@ -160,12 +160,12 @@ fun SettingsScreen(lang: String, vm: ChatViewModel? = null, onClearChat: () -> U
             Spacer(Modifier.height(6.dp))
             Text(T.s(lang, "Ek task mein zyada se zyada steps: $maxSteps", "Max steps per task: $maxSteps"), style = MaterialTheme.typography.bodyMedium)
             Row {
-                listOf(15, 25, 40).forEach { n ->
+                listOf(15, 25, 40, 80, 150).forEach { n ->
                     FilterChip(maxSteps == n, { maxSteps = n; core.settings.maxSteps = n }, label = { Text("$n") }, modifier = Modifier.padding(end = 8.dp))
                 }
             }
-            Text(T.s(lang, "Har task max 10 minute (kaam ka samay) chalta hai, phir apne aap rukta hai.",
-                "Each task runs at most 10 minutes of active time, then stops by itself."), style = MaterialTheme.typography.labelSmall)
+            Text(T.s(lang, "Ye sirf atakne/loop se bachav hai, aap jitna chahein badha sakte hain. Kaam ka samay steps ke hisaab se badhta hai (har step ~30 sec, kam se kam 10 minute).",
+                "This only protects against loops; raise it as you like. Active time scales with steps (~30 s per step, at least 10 minutes)."), style = MaterialTheme.typography.labelSmall)
         }
 
         // ---------- Look ----------
@@ -353,6 +353,9 @@ fun SettingsScreen(lang: String, vm: ChatViewModel? = null, onClearChat: () -> U
         GlassCard {
             SectionTitle(T.s(lang, "ℹ️ About", "ℹ️ About"))
             Text("AI Worker v4.0 – Chat + Autonomous AI Agent", style = MaterialTheme.typography.bodyMedium)
+            Text("✅ Sab features free aur unlocked: koi premium, paywall, in-app purchase ya app ki taraf se limit nahi (chat, messages, files, history, tasks, bhashayein). " +
+                "Sirf Google Gemini ki apni free limit lag sakti hai — bhar jaaye to app khud thodi der ruk kar dobara koshish karta hai.",
+                style = MaterialTheme.typography.bodySmall)
             Text(T.s(lang,
                 "Imaandari se: AI browser automation app ke andar WebView mein chalta hai, isliye sirf tab tak jab tak app ka process zinda hai. " +
                     "Task chalte samay ek notification dikhti hai (foreground service) taaki Android app band na kare. Agar aap app ko Recent apps se hata dein " +
