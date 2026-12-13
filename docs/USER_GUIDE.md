@@ -1,52 +1,93 @@
-# AI Worker – User Guide (Hindi)
+# AI Worker v3.0 – User Guide (आसान हिंदी)
 
-## ✨ Kya naya hai (v2.0)
-- **AI ab kam atakta hai**: Google busy ho (503/429) ya net toot jaye, to app khud 3 baar dobara koshish karta hai (1, 3, 6 second ruk kar). Phir bhi na chale to apne aap doosra model try karta hai. Neeche "Soch raha hoon… / Dobara koshish…" dikhta hai.
-- **Naya default model**: `gemini-flash-lite-latest` (zyada free limit, kam busy). Settings → Model mein apna model daal sakte ho, wahi pehle chalega.
-- **Saaf Hindi galti-sandesh**: ab English error nahi, seedhi baat – jaise "Google abhi busy hai, thodi der baad try karo", "Internet ya VPN check karo", "API key galat hai…", "Aaj ki free limit khatam, kal try karo".
-- **Behtar Form Auto-fill**: Ujjwala (PMUY), SSO Rajasthan jaise sarkari form ke khaane Hindi + English dono naam se pehchaanta hai, dropdown (Rajya, Zila, Ling) bhi chunta hai. Bharne ke baad batata hai "X khaane bhare, Y khaali". Bhare khaane **hare**, khaali khaane **naarangi (orange)** dikhte hain.
-- **Nayi jankari ke khaane**: Pati/Patni ka naam, Aadhaar, Gaon, Bank khata number, IFSC.
-- **Backup / Restore**: Settings → "Backup banao" aur "Backup se wapas laao".
+AI Worker अब एक **AI एजेंट** है: आप काम बोलिए या लिखिए, ऐप खुद वेबसाइट खोलता है, पढ़ता है, क्लिक करता है, लिखता है और आखिर में आपको रिपोर्ट देता है। पैसे, ऑर्डर, सबमिट, पोस्ट जैसे हर ज़रूरी कदम पर पहले **आपकी मंज़ूरी** लेता है।
 
-## 1. APK install karna
-1. GitHub repo kholo → **Releases** → sabse naya "AI Worker build" → `AI-Worker-release.apk` download karo.
-2. File kholo. "Unknown apps" ki anumati maange to Chrome/Files ko **Allow** karo.
-3. Install dabao.
+> ध्यान दें: इस गाइड में लिखी बातें कोड के हिसाब से हैं। ऐप को अलग-अलग फ़ोन पर टेस्ट नहीं किया गया है, इसलिए कुछ वेबसाइटों पर एजेंट अटक सकता है।
 
-## 2. Pehli baar setup
-1. App kholte hi **Notifications Allow** karo.
-2. **Settings** tab → "Key banao" → Google se login → "Create API key" → copy → app mein paste → Save.
-   Model khaane mein `gemini-flash-lite-latest` rehne do (ya apna pasand ka model likho).
-3. **Form → Meri jankari** mein apni details bharo aur Save karo (password/OTP kabhi nahi).
-4. Realme: Settings → Battery → App battery management → AI Worker → background activity + auto launch ON.
+---
 
-## 3. Kya kya kar sakta hai
-- **Chat**: Hindi/English/Hinglish mein likho ya mic dabakar bolo. Jaise "Instagram kholo", "kal subah 7 baje paani peene ki yaad dilana", "Jaipur ka mausam search karo".
-  Har kaam se pehle app "Haan, karo" poochta hai. "Roko" se beech mein band kar sakte ho.
-- **Kaam (Tasks)**: ek baar / roz / har hafte reminder, history, safal/fail ginti.
-- **Instagram**: photo/video chuno → caption + hashtag banao → Instagram mein bhejo. Aakhri Share aap khud dabate ho.
-- **Form**: koi bhi website (jaise SSO Rajasthan, PMUY Ujjwala) app ke andar kholo → "Auto-fill karo" → check karo → Submit/OTP/CAPTCHA khud.
-  - Naam, pita/pati ka naam, mobile, Aadhaar, janm tithi, ling, pincode, gaon, zila, rajya, pata, email, bank khata/IFSC – jo "Meri jankari" mein save hai wahi bharta hai.
-  - Upar likha aata hai: "**X khaane bhare, Y khaali**". Hare khaane bhar gaye, **naarangi** khaane aapko khud bharne hain.
-  - Zila/tehsil ki list Rajya chunne ke baad khulti ho to "Auto-fill karo" **dobara** dabao.
-  - App kabhi Submit nahi dabata, aur OTP / CAPTCHA / password ko kabhi nahi chhoota.
-- **Settings**: Hindi/English, Dark/Light, jawab bol kar sunana, Backup/Restore, saara data mitana.
+## 1. APK इंस्टॉल करना
+1. GitHub repo खोलें → **Releases** → सबसे नया "AI Worker build" → `AI-Worker-release.apk` डाउनलोड करें।
+2. फ़ाइल खोलें। "Unknown apps" की अनुमति माँगे तो Chrome / Files को **Allow** करें।
+3. **Install** दबाएँ। पुराना v2 ऐप हो तो ऊपर से ही अपडेट हो जाएगा (आपका डेटा बना रहेगा)।
 
-## 4. Backup aur Restore
-- **Backup banao**: Settings → "Backup banao" → jagah chuno (jaise **Downloads**) → Save. File ka naam `ai-worker-backup-TAAREEKH.json` hota hai.
-  Isme kaam/reminders, history aur "Meri jankari" hoti hai. **API key backup mein nahi jaati** – naye phone mein key dobara daalni hogi.
-- **Backup se wapas laao**: Settings → "Backup se wapas laao" → wo `.json` file chuno. Reminders apne aap dobara set ho jaate hain.
-- Dhyan do: backup file mein Aadhaar/bank jaisi jankari ho sakti hai – ise kisi ko na bhejo.
+## 2. पहली बार सेटअप
+1. ऐप खोलते ही **Notifications – Allow** करें (काम पूरा होने / मंज़ूरी के लिए ज़रूरी)।
+2. माइक से बोलना हो तो **Microphone – Allow** करें।
+3. **Realme / Xiaomi / Oppo / Vivo** फ़ोन पर: Settings → Battery → App battery management → AI Worker → *Allow background activity* और *Auto launch* चालू करें। वरना फ़ोन बीच में ऐप बंद कर सकता है।
 
-## 5. Galti aaye to kya karein
-| Sandesh | Matlab / kya karein |
+## 3. Gemini API key डालना (मुफ़्त)
+1. नीचे **Settings** टैब → **"Key banao"** दबाएँ (aistudio.google.com खुलेगा)।
+2. Google अकाउंट से लॉगिन → **Create API key** → key कॉपी करें।
+3. ऐप में **Gemini API key** वाले खाने में पेस्ट करें → **Save karo** → **Key test karo**।
+4. **Model** खाने में `gemini-flash-lite-latest` रहने दें (ज़्यादा मुफ़्त लिमिट)। Google busy हो तो ऐप खुद दूसरा मॉडल आज़माता है।
+5. Key सिर्फ़ आपके फ़ोन में encrypted रहती है, बैकअप में नहीं जाती।
+
+## 4. ऐप में क्या-क्या है (नीचे 4 टैब)
+| टैब | काम |
 |---|---|
-| Google abhi busy hai, thodi der baad try karo | Google ke server bhare hain. 1-2 minute baad bhejo. |
-| Internet ya VPN check karo | Net chalu karo, VPN band karke dekho. |
-| API key galat hai, Settings mein nayi key daalo | aistudio.google.com se nayi key banao aur Settings mein Save karo. |
-| Aaj ki free limit khatam, kal try karo | Free limit poori ho gayi, kal fir chalega. |
-| Model ka naam galat hai | Settings → Model mein `gemini-flash-lite-latest` likho. |
+| **Home** | काम लिखें या 🎤 दबाकर बोलें। चल रहे काम की लाइव प्रोग्रेस, उदाहरण, और टूल (Chat, Form, Meri jankari, Reminders, Instagram, Memory)। |
+| **Browser** | वही ब्राउज़र जिसमें AI काम करता है। आप देख सकते हैं AI क्या कर रहा है, और खुद भी चला सकते हैं। |
+| **Kaam (Tasks)** | सारे AI काम: चल रहे / पूरे / फेल / रुके। हर काम के कदम, स्क्रीनशॉट, Retry, Resume, Delete। |
+| **Settings** | API key, मॉडल, max steps, भाषा, थीम, बोलकर सुनाना, "रुको" सुनना, Memory, Backup। |
 
-## 6. Abhi kya nahi hai (agla version)
-- Doosre apps ke andar khud button dabana (Accessibility service) – abhi app sirf kholta hai.
-- Instagram par bina aapke tap ke post – Instagram ki policy isko allow nahi karti.
+## 5. AI को काम कैसे दें
+- Home पर लिखें या बोलें, जैसे:
+  - "Google पर जयपुर का आज का मौसम देखो और बताओ"
+  - "Amazon पर 15000 के अंदर सबसे अच्छा 5G फ़ोन ढूँढो"
+  - "PM Kisan की अगली किस्त कब आएगी, official site से देखो"
+- साफ़ लिखें: **क्या चाहिए + कहाँ से + कोई सीमा** (जैसे दाम, शहर)।
+- काम चलते समय ऊपर "Step 3/25: …" जैसी लाइव लाइन दिखती है, और नोटिफ़िकेशन में भी।
+- काम पूरा होने पर रिपोर्ट Tasks में और Memory स्क्रीन पर सेव होती है।
+
+### काम रोकना
+- **Roko / Stop** बटन (Home, Browser, या नोटिफ़िकेशन में)।
+- 🎤 दबाकर बोलें **"रुको"**, "ruko", "stop", "बस"।
+- Settings में **"Task ke dauraan ruko/stop sunte raho"** चालू करें तो काम के दौरान माइक खुद सुनता रहता है (सिर्फ़ जब ऐप स्क्रीन पर खुला हो; बैटरी थोड़ी ज़्यादा लगती है)।
+
+## 6. मंज़ूरी (Approval) – आपकी सुरक्षा
+AI कुछ भी कहे, ऐप इन कामों से **पहले रुककर पूछता है** – "Haan, karo" या "Nahi":
+- 💰 पेमेंट, खरीदना, ऑर्डर, बुकिंग, रिचार्ज, UPI
+- 📤 मैसेज भेजना, पोस्ट, कमेंट, अपलोड
+- 📝 फ़ॉर्म सबमिट / रजिस्टर / अप्लाई
+- ⚙️ अकाउंट सेटिंग बदलना, कुछ डिलीट करना
+
+आप **Nahi** दबाएँ तो AI वो कदम नहीं करता और दूसरा सुरक्षित रास्ता ढूँढता है या ईमानदार रिपोर्ट देता है।
+
+**OTP, CAPTCHA, पासवर्ड, कार्ड नंबर, UPI PIN** AI कभी नहीं भरता। ऐसे खाने पर ऐप कहता है "ये आपको खुद भरना है" – Browser टैब में खुद भरें, फिर **"Ho gaya"** दबाएँ।
+
+गैर-कानूनी या खतरनाक काम (हैकिंग, किसी का OTP/पासवर्ड, नकली दस्तावेज़ आदि) ऐप सीधे मना कर देता है।
+
+## 7. सीमाएँ (ताकि काम कभी अनंत न चले)
+- हर काम ज़्यादा से ज़्यादा **25 कदम** (Settings में 5–40 तक बदल सकते हैं)।
+- हर काम ज़्यादा से ज़्यादा **10 मिनट** का असली काम-समय (आपकी मंज़ूरी के इंतज़ार का समय नहीं गिना जाता)।
+- लगातार 3 बार फेल, या एक ही काम बार-बार (loop) → काम अपने आप रुक जाता है।
+- इंटरनेट गया तो काम **"Internet ka intezaar"** में रुकता है, नेट आते ही आगे बढ़ता है।
+
+## 8. ईमानदार सीमा: ऐप बंद होने पर क्या होता है
+- AI का ब्राउज़र **ऐप के अंदर (WebView)** चलता है। काम चलते समय ऐप एक **foreground service** (नोटिफ़िकेशन "AI Worker kaam kar raha hai…") चलाता है ताकि Android ऐप को जल्दी बंद न करे।
+- इसलिए **काम तभी तक चलता है जब तक ऐप का process ज़िंदा है** – आप दूसरे ऐप में जा सकते हैं, स्क्रीन बंद कर सकते हैं।
+- अगर आप ऐप को **Recent apps से हटा दें**, या फ़ोन/बैटरी-सेवर ऐप को मार दे, तो काम **रुक जाता है**। ऐप दोबारा खोलने पर वो काम **"Ruka hua"** दिखेगा – **Resume** दबाएँ, काम पिछले कदम से आगे चलेगा।
+- ऐप पूरी तरह बंद होने के बाद भी लगातार काम चलाने के लिए **सर्वर / क्लाउड ब्राउज़र** चाहिए – वो अभी इस ऐप में नहीं है (कोड में `BrowserBackend` interface रखा है ताकि बाद में जोड़ा जा सके)।
+
+## 9. Memory
+- Settings में **"AI ko meri pasand yaad rakhne do"** चालू करें तो AI आपकी सेव की गई पसंद (जैसे "मुझे boAt पसंद है") काम में इस्तेमाल करता है। डिफ़ॉल्ट बंद है।
+- **Memory** स्क्रीन पर पसंद और पुराने नतीजे देखें/मिटाएँ।
+
+## 10. पुराने टूल (v2 वाले, अब भी हैं)
+- **Chat**: बात करें, "Instagram kholo", "kal subah 7 baje yaad dilana"।
+- **Form bharo / Meri jankari**: सरकारी फ़ॉर्म (SSO Rajasthan, PMUY) में आपकी सेव जानकारी भरना। सबमिट/OTP/CAPTCHA आप खुद करें।
+- **Reminders**: एक बार / रोज़ / हर हफ़्ते।
+- **Instagram**: कैप्शन + हैशटैग बनाकर Instagram में भेजना (आखिरी Share आप खुद)।
+- **Backup / Restore**: Settings में।
+
+## 11. गलती आए तो
+| संदेश | क्या करें |
+|---|---|
+| Google abhi busy hai | 1–2 मिनट बाद Retry दबाएँ। |
+| Internet ya VPN check karo | नेट चालू करें, VPN बंद करके देखें। |
+| API key galat hai | aistudio.google.com से नई key बनाकर Settings में Save करें। |
+| Aaj ki free limit khatam | मुफ़्त लिमिट पूरी, कल फिर चलेगा। |
+| Step limit / Samay seema poori | काम बड़ा था – छोटे हिस्सों में दें, या Settings में steps बढ़ाएँ। |
+| Loop, isliye roka | काम को और साफ़ शब्दों में लिखकर Retry करें। |
+| Task "Ruka hua" | ऐप बंद हो गया था – Tasks में जाकर **Resume** दबाएँ। |
