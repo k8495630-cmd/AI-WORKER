@@ -30,9 +30,12 @@ class AiWorkerApp : Application() {
         private set
     lateinit var engine: AgentEngine
         private set
+    /** v4: chat se chale agent task ki live lines + report chat mein. */
+    lateinit var chatBridge: com.aiworker.app.agent.ChatTaskBridge
+        private set
 
     /** TTS: pehli baar zaroorat par banta hai */
-    val speaker: Speaker by lazy { Speaker(this) }
+    val speaker: Speaker by lazy { Speaker(this).also { it.preferredVoice = settings.ttsVoice } }
 
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -47,8 +50,10 @@ class AiWorkerApp : Application() {
         browser = BrowserController(this)
         engine = AgentEngine(this, { WebViewBrowserBackend(this, browser) }, network)
         engine.restoreOnLaunch()
+        chatBridge = com.aiworker.app.agent.ChatTaskBridge(this, appScope)
         appScope.launch {
             engine.narration.collect { text ->
+                // Chat se chale task ki narration chat-voice/Live mode ko na kaate, isliye sirf setting on hone par
                 if (settings.speakProgress) speaker.speak(text, "hi")
             }
         }

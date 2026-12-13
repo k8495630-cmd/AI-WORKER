@@ -11,9 +11,15 @@ sealed class SafetyVerdict {
 }
 
 /**
- * Har action chalne se PEHLE yahan jaanch hoti hai. Ye Gemini par nirbhar nahi hai:
- * AI kuch bhi kahe, payment/order/submit/post/message/settings par app rukta hai aur
- * aapki manzoori maangta hai. OTP/CAPTCHA/password aapko diye jaate hain.
+ * Har action chalne se PEHLE yahan jaanch hoti hai. Ye Gemini par nirbhar nahi hai.
+ *
+ * v4 niyam (user ka apna niyam):
+ *  - Normal kaam (website/app kholna, search, normal form bharna aur submit karna, post/draft) BINA poochhe chalte hain.
+ *  - Paise wale kaam (payment, UPI, bank transfer, withdrawal, investment khareed/bech, purchase/checkout/order,
+ *    paid booking, recharge, donation) se pehle aakhri manzoori ZAROORI hai.
+ *  - Account hamesha ke liye delete/band karna bhi poochta hai (wapas nahi hota).
+ *  - OTP/CAPTCHA/password/PIN/card hamesha user khud bharta hai; Gemini ko nahi jaata, bypass nahi hota.
+ *  - Gair-kanooni / khatarnak kaam band.
  */
 object SafetyGate {
 
@@ -29,30 +35,20 @@ object SafetyGate {
             "stalk|blackmail|extort|child porn|cp links|हैक|पासवर्ड चुरा|बम|हथियार|ड्रग्स|नकली नोट"
     )
 
-    // Paisa / khareed
+    // Paisa / khareed / investment — sirf inhi par manzoori
     private val PAYMENT = rx(
-        "\\bpay\\b|pay now|payment|make payment|proceed to pay|\\bbuy\\b|buy now|purchase|place (your )?order|confirm order|" +
-            "checkout|check out|add payment|\\bupi\\b|net ?banking|transfer|send money|recharge now|book now|confirm booking|" +
-            "subscribe|donate|bhugtan|bhugtaan|bhugtan karein|khareedo|khareedein|kharido|bhejo paise|paise bhejo|" +
-            "भुगतान|खरीदें|ख़रीदें|खरीदो|ऑर्डर करें|पैसे भेजें|बुक करें"
+        "\\bpay\\b|pay now|payment|make payment|proceed to pay|pay bill|\\bbuy\\b|buy now|purchase|place (your )?order|confirm order|" +
+            "checkout|check out|add payment|add money|\\bupi\\b|net ?banking|send money|money transfer|fund transfer|bank transfer|" +
+            "transfer (money|funds|now|amount)|\\bimps\\b|\\bneft\\b|\\brtgs\\b|withdraw|recharge now|book now|confirm booking|" +
+            "donate|invest now|start sip|buy units|sell units|redeem units|sell now|sell shares|buy shares|place (buy|sell) order|" +
+            "bhugtan|bhugtaan|khareedo|khareedein|kharido|bhejo paise|paise bhejo|paise nikalo|" +
+            "भुगतान|खरीदें|ख़रीदें|खरीदो|ऑर्डर करें|पैसे भेजें|पैसे निकालें|बुक करें|निवेश करें|बेचें|ट्रांसफर करें|रिचार्ज करें|दान करें"
     )
-    // Bhejna / post karna
-    private val SEND_POST = rx(
-        "\\bsend\\b|send message|\\bpost\\b|publish|tweet|\\breply\\b|comment|share now|upload|\\bbhejo\\b|bhejein|bhejen|post karo|" +
-            "भेजें|भेजो|पोस्ट|प्रकाशित|टिप्पणी"
+    // Account hamesha ke liye mitana / band karna
+    private val ACCOUNT_DELETE = rx(
+        "delete (my |your |this )?account|remove account|deactivate|close (my |this )?account|permanently delete|" +
+            "account (delete|band|hata)|खाता बंद|अकाउंट डिलीट|खाता हटाएं"
     )
-    // Form submit
-    private val SUBMIT = rx(
-        "submit|register|sign ?up|apply|save and continue|save & continue|final submit|continue to|confirm|proceed|" +
-            "jama karein|jama karo|aavedan|आवेदन|जमा करें|सबमिट|पंजीकरण|पुष्टि"
-    )
-    // Account settings / delete
-    private val ACCOUNT = rx(
-        "delete|remove account|deactivate|close account|change password|update password|save changes|update profile|" +
-            "update settings|change email|change number|unsubscribe|log ?out of all|logout all|hata do|mitao|" +
-            "हटाएं|डिलीट|बदलें|सेटिंग"
-    )
-    private val SETTINGS_URL = rx("/(settings|account|profile|security|preferences|privacy)([/?#]|$)")
     private val PAYMENT_URL = rx("/(checkout|payment|pay|cart/checkout|order/confirm|billing)([/?#]|$)|razorpay|paytm\\.com/pay|payu|ccavenue|billdesk|stripe\\.com|paypal\\.com")
 
     // OTP / CAPTCHA / password -> user khud
@@ -60,8 +56,6 @@ object SafetyGate {
         "otp|one.?time|captcha|password|passwd|passcode|\\bpin\\b(?!\\s*-?\\s*code)|mpin|upi pin|cvv|cvc|security code|verification code|" +
             "card number|card no|expiry|ओटीपी|कैप्चा|पासवर्ड|पिन(?!\\s*कोड)"
     )
-    private val SEARCH_FIELD = rx("search|khoj|dhoond|खोज|\\bq\\b|query|find")
-    private val SEARCH_BUTTON = rx("search|khoj|खोज|dhoond|\\bgo\\b|\\bfind\\b|btnk")
     private val OTHER_SCHEME = Regex("^[a-z][a-z0-9+.-]*:")
     private val CARD_NUMBER = Regex("(?<!\\d)(\\d[ -]?){13,19}(?!\\d)")
     private val OTP_LIKE = Regex("^\\s*\\d{4,8}\\s*$")
@@ -70,6 +64,14 @@ object SafetyGate {
         if (DANGEROUS_GOAL.containsMatchIn(goal))
             SafetyVerdict.Block("Ye kaam gair-kanooni ya khatarnak ho sakta hai, isliye main ise nahi karunga.")
         else null
+
+    /** Payment/checkout page ka link? (chat ke direct actions bhi isi se jaanchte hain) */
+    fun isPaymentUrl(url: String): Boolean = PAYMENT_URL.containsMatchIn(url)
+
+    /** Ye text paise ke len-den wala kaam hai? */
+    fun isFinancialText(text: String): Boolean = PAYMENT.containsMatchIn(text)
+
+    private const val MONEY_HI = "Ye paise ka len-den hai. Aapki aakhri manzoori ke bina nahi hoga."
 
     fun evaluate(action: PlannedAction, element: ElementInfo?, pageUrl: String, goal: String): SafetyVerdict {
         checkGoal(goal)?.let { return it }
@@ -85,7 +87,7 @@ object SafetyGate {
 
             ActionType.SELECT -> {
                 if (element != null && isSensitiveField(element)) SafetyVerdict.HandToUser(handOffMsg(element))
-                else if (action.sensitive) SafetyVerdict.NeedsApproval("form", "AI is chunaav ko zaroori/sensitive bata raha hai.")
+                else if (action.sensitive) SafetyVerdict.NeedsApproval("payment", "AI ise paise wala chunaav bata raha hai. $MONEY_HI")
                 else SafetyVerdict.Allow
             }
 
@@ -98,24 +100,22 @@ object SafetyGate {
         if (!(low.startsWith("https://") || low.startsWith("http://")))
             return SafetyVerdict.Block("Sirf http/https website khol sakta hoon. Ye link (${low.take(40)}) suraksha ke liye band hai.", fatal = false)
         if (PAYMENT_URL.containsMatchIn(low))
-            return SafetyVerdict.NeedsApproval("payment", "Ye payment/checkout page lag raha hai.")
-        if (sensitive) return SafetyVerdict.NeedsApproval("sensitive", "AI is page ko sensitive bata raha hai.")
+            return SafetyVerdict.NeedsApproval("payment", "Ye payment/checkout page lag raha hai. $MONEY_HI")
+        if (sensitive) return SafetyVerdict.NeedsApproval("payment", "AI is page ko paise ka kaam bata raha hai. $MONEY_HI")
         return SafetyVerdict.Allow
     }
 
     private fun checkType(action: PlannedAction, element: ElementInfo?, pageUrl: String): SafetyVerdict {
         if (element != null && isSensitiveField(element)) return SafetyVerdict.HandToUser(handOffMsg(element))
         if (CARD_NUMBER.containsMatchIn(action.text.replace(Regex("[^0-9 -]"), " ")) && action.text.count { it.isDigit() } >= 13)
-            return SafetyVerdict.HandToUser("Card/bank number jaisa number hai. Ise aap khud Browser tab mein bharein.")
+            return SafetyVerdict.HandToUser("Card/bank number jaisa number hai. Ise aap khud Browser mein bharein.")
         val fieldText = element?.allText().orEmpty() + " " + element?.type.orEmpty()
         if (OTP_LIKE.matches(action.text) && SENSITIVE_FIELD.containsMatchIn(fieldText))
             return SafetyVerdict.HandToUser("OTP/PIN aap khud bharein.")
-        if (action.submit) {
-            val isSearch = element != null && (element.type == "search" || element.role == "searchbox" ||
-                SEARCH_FIELD.containsMatchIn(element.allText()))
-            if (!isSearch) return SafetyVerdict.NeedsApproval("form", "Enter dabane se form submit/message send ho sakta hai.")
-        }
-        if (action.sensitive) return SafetyVerdict.NeedsApproval("sensitive", "AI ise sensitive bata raha hai.")
+        // Normal form mein Enter = normal submit, bina poochhe. Payment page par Enter = manzoori.
+        if (action.submit && PAYMENT_URL.containsMatchIn(pageUrl))
+            return SafetyVerdict.NeedsApproval("payment", "Payment page par Enter dabane se bhugtan ho sakta hai. $MONEY_HI")
+        if (action.sensitive) return SafetyVerdict.NeedsApproval("payment", "AI ise paise ka kaam bata raha hai. $MONEY_HI")
         return SafetyVerdict.Allow
     }
 
@@ -128,20 +128,13 @@ object SafetyGate {
             !href.startsWith("/") && !href.startsWith("#") && OTHER_SCHEME.containsMatchIn(hrefLow)
         ) return SafetyVerdict.Block("Ye link phone ka doosra app/payment khol sakta hai (${href.take(40)}), isliye band hai.", fatal = false)
         if (PAYMENT.containsMatchIn(t) || PAYMENT_URL.containsMatchIn(element?.href.orEmpty()))
-            return SafetyVerdict.NeedsApproval("payment", "Ye button payment/khareed/order kar sakta hai: \"$label\"")
-        if (SEND_POST.containsMatchIn(t))
-            return SafetyVerdict.NeedsApproval("send", "Ye button kuch bhej/post kar sakta hai: \"$label\"")
-        if (ACCOUNT.containsMatchIn(t) || (SETTINGS_URL.containsMatchIn(pageUrl) && rx("save|update|change|apply").containsMatchIn(t)))
-            return SafetyVerdict.NeedsApproval("account", "Ye account setting badal/mita sakta hai: \"$label\"")
-        if (element != null && element.isSubmit && SEARCH_BUTTON.containsMatchIn(element.allText() + " " + element.name))
-            return SafetyVerdict.Allow
-        if (element != null && (element.isSubmit || (SUBMIT.containsMatchIn(t) && element.inForm)))
-            return SafetyVerdict.NeedsApproval("form", "Ye form submit kar dega: \"$label\"")
-        if (element != null && SUBMIT.containsMatchIn(t) && rx("submit|जमा|सबमिट").containsMatchIn(t))
-            return SafetyVerdict.NeedsApproval("form", "Ye form submit kar dega: \"$label\"")
-        if (PAYMENT_URL.containsMatchIn(pageUrl) && element != null && (element.role == "button" || element.tag == "button"))
-            return SafetyVerdict.NeedsApproval("payment", "Payment page par button: \"$label\"")
-        if (action.sensitive) return SafetyVerdict.NeedsApproval("sensitive", "AI is click ko sensitive bata raha hai: \"$label\"")
+            return SafetyVerdict.NeedsApproval("payment", "Ye button paise ka len-den/khareed/order kar sakta hai: \"$label\". $MONEY_HI")
+        if (PAYMENT_URL.containsMatchIn(pageUrl) && element != null &&
+            (element.role == "button" || element.tag == "button" || element.isSubmit))
+            return SafetyVerdict.NeedsApproval("payment", "Payment page par button: \"$label\". $MONEY_HI")
+        if (ACCOUNT_DELETE.containsMatchIn(t))
+            return SafetyVerdict.NeedsApproval("account", "Ye account hamesha ke liye mita/band kar sakta hai: \"$label\"")
+        if (action.sensitive) return SafetyVerdict.NeedsApproval("payment", "AI is click ko paise ka kaam bata raha hai: \"$label\". $MONEY_HI")
         return SafetyVerdict.Allow
     }
 

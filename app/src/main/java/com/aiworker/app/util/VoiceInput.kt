@@ -46,7 +46,8 @@ class VoiceInput(private val ctx: Context) {
         })
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (lang == "hi") "hi-IN" else "en-IN")
+            // lang = "hi"/"en" ya Settings ki bhasha ka code (v4: 20 bhashayein)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Languages.sttTag(lang))
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }

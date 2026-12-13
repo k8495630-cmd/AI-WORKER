@@ -20,7 +20,11 @@ import java.net.URLEncoder
  */
 class GeminiClient(private val apiKey: String, private val model: String) : LlmClient {
 
-    data class Turn(val role: String, val text: String) // role: "user" ya "model"
+    /** role: "user" ya "model". files = is turn ke saath inline_data mein jaane wali files (photo/PDF/video/audio). */
+    data class Turn(val role: String, val text: String, val files: List<InlineFile> = emptyList())
+
+    /** App ki apni copy wali file (path), Gemini ko base64 inline_data ke roop mein jaati hai. */
+    data class InlineFile(val mime: String, val path: String)
 
     /** Status batane ke liye: attempt (1 se shuru), kaunsa model, fallback hai ya nahi. */
     data class Status(val attempt: Int, val model: String, val isFallback: Boolean)
@@ -67,35 +71,45 @@ class GeminiClient(private val apiKey: String, private val model: String) : LlmC
 
     private suspend fun callOnce(m: String, system: String, turns: List<Turn>, json: Boolean): String =
         withContext(Dispatchers.IO) {
+            // Files ke liye JSON mein placeholder rakhte hain, phir unhe base64 mein seedha stream karte hain
+            // (poori file ek saath memory mein string banakar nahi), taaki bade video/PDF par app na atke.
+            val inline = ArrayList<InlineFile>()
             val body = JSONObject().apply {
                 put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
                 val contents = JSONArray()
                 turns.forEach { t ->
-                    contents.put(
-                        JSONObject().put("role", t.role)
-                            .put("parts", JSONArray().put(JSONObject().put("text", t.text)))
-                    )
+                    val parts = JSONArray()
+                    t.files.forEach { f ->
+                        val token = PLACEHOLDER_PREFIX + inline.size + PLACEHOLDER_SUFFIX
+                        inline += f
+                        parts.put(JSONObject().put("inline_data", JSONObject().put("mime_type", f.mime).put("data", token)))
+                    }
+                    if (t.text.isNotBlank() || parts.length() == 0) parts.put(JSONObject().put("text", t.text.ifBlank { " " }))
+                    contents.put(JSONObject().put("role", t.role).put("parts", parts))
                 }
                 put("contents", contents)
                 val cfg = JSONObject().put("temperature", 0.6)
                 if (json) cfg.put("responseMimeType", "application/json")
                 put("generationConfig", cfg)
             }
+            val segments = buildSegments(body.toString(), inline)
             var conn: HttpURLConnection? = null
             try {
                 val url = URL(
                     "https://generativelanguage.googleapis.com/v1beta/models/" +
                         URLEncoder.encode(m, "UTF-8") + ":generateContent"
                 )
+                val total = segments.sumOf { it.length() }
                 conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 15000
-                    readTimeout = 60000
+                    readTimeout = if (inline.isEmpty()) 60000 else 180000
                     doOutput = true
+                    setFixedLengthStreamingMode(total)
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     setRequestProperty("x-goog-api-key", apiKey)
                 }
-                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                conn.outputStream.buffered(64 * 1024).use { os -> segments.forEach { it.writeTo(os) } }
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
                 val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
@@ -120,6 +134,49 @@ class GeminiClient(private val apiKey: String, private val model: String) : LlmC
                 conn?.disconnect()
             }
         }
+
+    /** Request body ke tukde: saada JSON text ya file ka base64. */
+    private sealed class Segment {
+        abstract fun length(): Long
+        abstract fun writeTo(os: java.io.OutputStream)
+
+        class Text(val bytes: ByteArray) : Segment() {
+            override fun length() = bytes.size.toLong()
+            override fun writeTo(os: java.io.OutputStream) = os.write(bytes)
+        }
+
+        class FileB64(val file: java.io.File) : Segment() {
+            override fun length() = base64Length(file.length())
+            override fun writeTo(os: java.io.OutputStream) {
+                // Base64 encoder stream ko close karna zaroori hai (padding likhne ke liye), par asli stream band nahi honi chahiye
+                val guard = object : java.io.FilterOutputStream(os) {
+                    override fun write(b: ByteArray, off: Int, len: Int) = os.write(b, off, len)
+                    override fun close() { flush() }
+                }
+                java.util.Base64.getEncoder().wrap(guard).use { enc ->
+                    file.inputStream().use { it.copyTo(enc, 48 * 1024) }
+                }
+            }
+        }
+    }
+
+    private fun buildSegments(json: String, inline: List<InlineFile>): List<Segment> {
+        if (inline.isEmpty()) return listOf(Segment.Text(json.toByteArray(Charsets.UTF_8)))
+        val out = ArrayList<Segment>()
+        var rest = json
+        inline.forEachIndexed { i, f ->
+            val token = PLACEHOLDER_PREFIX + i + PLACEHOLDER_SUFFIX
+            val idx = rest.indexOf(token)
+            if (idx < 0) throw GeminiException(GeminiException.Kind.BAD_REQUEST, 0, "placeholder missing")
+            out += Segment.Text(rest.substring(0, idx).toByteArray(Charsets.UTF_8))
+            val file = java.io.File(f.path)
+            if (!file.exists()) throw FileGoneException(file.name)
+            out += Segment.FileB64(file)
+            rest = rest.substring(idx + token.length)
+        }
+        out += Segment.Text(rest.toByteArray(Charsets.UTF_8))
+        return out
+    }
 
     private fun classifyHttp(code: Int, body: String): GeminiException {
         val err = runCatching { JSONObject(body).getJSONObject("error") }.getOrNull()
@@ -150,6 +207,11 @@ class GeminiClient(private val apiKey: String, private val model: String) : LlmC
         val FALLBACK_MODELS = listOf("gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-flash-latest")
         private val RETRY_DELAYS_MS = longArrayOf(1000, 3000, 6000)
         private val FALLBACK_DELAYS_MS = longArrayOf(1000)
+        private const val PLACEHOLDER_PREFIX = "@@AIW_INLINE_"
+        private const val PLACEHOLDER_SUFFIX = "@@"
+
+        /** n bytes ka base64 (padding ke saath) kitna lamba hoga. */
+        fun base64Length(n: Long): Long = ((n + 2) / 3) * 4
     }
 }
 
@@ -162,3 +224,6 @@ class GeminiException(
 ) : IOException(detail, cause) {
     enum class Kind { BUSY, NETWORK, BAD_KEY, QUOTA, LOCATION, MODEL_NOT_FOUND, BAD_REQUEST, EMPTY }
 }
+
+/** Attachment ki file phone se mit gayi (cache saaf karne par). */
+class FileGoneException(val fileName: String) : IllegalStateException("attachment file missing: $fileName")

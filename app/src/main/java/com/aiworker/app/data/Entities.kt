@@ -3,12 +3,31 @@ package com.aiworker.app.data
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+/**
+ * Chat ka ek sandesh. v4: har sandesh kisi conversation ka hissa hai.
+ * attachments = JSON list (naam, mime, kind, local file path) — kabhi URI text nahi.
+ * kind = "text" | "status" (agent ki live line) | "report" (agent ka final natija)
+ */
 @Entity(tableName = "chat_messages")
 data class ChatMessageEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val text: String,
     val fromUser: Boolean,
-    val time: Long = System.currentTimeMillis()
+    val time: Long = System.currentTimeMillis(),
+    val conversationId: Long = 0,
+    val attachments: String = "",
+    val kind: String = "text",
+    val taskId: Long = 0
+)
+
+/** v4: chat history — kai alag baatcheet. */
+@Entity(tableName = "conversations")
+data class ConversationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val pinned: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
 /** Har kaam ka record: kya hua, kab hua, safal ya fail. */

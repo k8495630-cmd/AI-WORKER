@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="shared" path="shared/" />
+    <!-- v4: chat attachments + camera photo -->
+    <files-path name="attach" path="attachments/" />
 </paths>

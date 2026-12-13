@@ -22,7 +22,7 @@ class SettingsStore(ctx: Context) {
 
     var speakReplies: Boolean
         get() = prefs.getBoolean("speak", false)
-        set(v) = prefs.edit().putBoolean("speak", v).apply()
+        set(v) { prefs.edit().putBoolean("speak", v).apply(); runCatching { _voiceReply.value = v } }
 
     var userName: String
         get() = prefs.getString("user_name", "") ?: ""
@@ -62,10 +62,52 @@ class SettingsStore(ctx: Context) {
         get() = prefs.getInt("max_steps", 25).coerceIn(5, 40)
         set(v) = prefs.edit().putInt("max_steps", v.coerceIn(5, 40)).apply()
 
+    // ---------------- v4 ----------------
+
+    /** Jawab ki bhasha: "auto" = user jis bhasha mein likhe usi mein. Warna Languages ka code. */
+    private val _replyLang = MutableStateFlow(prefs.getString("reply_lang", "auto") ?: "auto")
+    val replyLangFlow: StateFlow<String> = _replyLang
+    var replyLang: String
+        get() = _replyLang.value
+        set(v) { prefs.edit().putString("reply_lang", v).apply(); _replyLang.value = v }
+
+    /** Bolkar likhne (mic) ki bhasha — 20 mein se ek code. */
+    private val _sttLang = MutableStateFlow(prefs.getString("stt_lang", "hi") ?: "hi")
+    val sttLangFlow: StateFlow<String> = _sttLang
+    var sttLang: String
+        get() = _sttLang.value
+        set(v) { prefs.edit().putString("stt_lang", v).apply(); _sttLang.value = v }
+
+    /** Chuni hui TTS awaaz ka naam ("" = default). */
+    var ttsVoice: String
+        get() = prefs.getString("tts_voice", "") ?: ""
+        set(v) = prefs.edit().putString("tts_voice", v).apply()
+
+    /** Chat ke jawab bolkar sunao (flow, chat screen ke button ke liye). */
+    private val _voiceReply = MutableStateFlow(prefs.getBoolean("speak", false))
+    val voiceReplyFlow: StateFlow<Boolean> = _voiceReply
+    fun setVoiceReply(v: Boolean) { prefs.edit().putBoolean("speak", v).apply(); _voiceReply.value = v }
+
+    /** Live voice mode: jawab bolne ke baad apne aap phir sunna. */
+    var liveAutoListen: Boolean
+        get() = prefs.getBoolean("live_auto_listen", true)
+        set(v) = prefs.edit().putBoolean("live_auto_listen", v).apply()
+
+    /** Chat se website/form wale kaam AI agent ko apne aap dena. */
+    var chatAgentRouting: Boolean
+        get() = prefs.getBoolean("chat_agent_routing", true)
+        set(v) = prefs.edit().putBoolean("chat_agent_routing", v).apply()
+
+    /** Aakhri khuli conversation. */
+    var lastConversationId: Long
+        get() = prefs.getLong("last_conversation", 0L)
+        set(v) = prefs.edit().putLong("last_conversation", v).apply()
+
     fun clear() {
         prefs.edit().clear().apply()
         _theme.value = "system"; _lang.value = "hi"
         _speakProgress.value = true; _voiceStop.value = false; _memory.value = false
+        _replyLang.value = "auto"; _sttLang.value = "hi"; _voiceReply.value = false
     }
 
     companion object { const val DEFAULT_MODEL = com.aiworker.app.ai.GeminiClient.DEFAULT_PRIMARY }

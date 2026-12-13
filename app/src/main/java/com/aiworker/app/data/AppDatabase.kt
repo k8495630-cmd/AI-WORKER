@@ -10,9 +10,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         ChatMessageEntity::class, TaskHistoryEntity::class, ScheduledTaskEntity::class,
-        AgentTaskEntity::class, AgentStepEntity::class, SavedResultEntity::class, MemoryPrefEntity::class
+        AgentTaskEntity::class, AgentStepEntity::class, SavedResultEntity::class, MemoryPrefEntity::class,
+        ConversationEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -20,6 +21,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun history(): HistoryDao
     abstract fun schedule(): ScheduleDao
     abstract fun agent(): AgentDao
+    abstract fun conversations(): ConversationDao
 
     companion object {
         const val NAME = "aiworker.db"
@@ -53,10 +55,43 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Purani chat (v3) ka naam jab wo ek conversation ban jaati hai. */
+        const val OLD_CHAT_TITLE = "पुरानी चैट (v3)"
+
+        /**
+         * v3.0 -> v4.0: chat history. Naya `conversations` table; purane saare sandesh
+         * ek conversation (id 1, "पुरानी चैट") mein chale jaate hain. Kuch delete nahi hota.
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `conversations` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`title` TEXT NOT NULL, `pinned` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("ALTER TABLE `chat_messages` ADD COLUMN `conversationId` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `chat_messages` ADD COLUMN `attachments` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `chat_messages` ADD COLUMN `kind` TEXT NOT NULL DEFAULT 'text'")
+                db.execSQL("ALTER TABLE `chat_messages` ADD COLUMN `taskId` INTEGER NOT NULL DEFAULT 0")
+                var count = 0L
+                var minT = 0L
+                var maxT = 0L
+                db.query("SELECT COUNT(*), MIN(time), MAX(time) FROM chat_messages").use { c ->
+                    if (c.moveToFirst()) { count = c.getLong(0); minT = c.getLong(1); maxT = c.getLong(2) }
+                }
+                if (count > 0) {
+                    db.execSQL(
+                        "INSERT INTO conversations (id, title, pinned, createdAt, updatedAt) VALUES (1, ?, 0, ?, ?)",
+                        arrayOf<Any>(OLD_CHAT_TITLE, minT, maxT)
+                    )
+                    db.execSQL("UPDATE chat_messages SET conversationId = 1")
+                }
+            }
+        }
+
         @Volatile private var INSTANCE: AppDatabase? = null
         fun get(ctx: Context): AppDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(ctx.applicationContext, AppDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .fallbackToDestructiveMigration()
                 .build().also { INSTANCE = it }
         }

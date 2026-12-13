@@ -11,13 +11,73 @@ interface ChatDao {
     @Query("SELECT * FROM chat_messages ORDER BY time ASC")
     fun all(): Flow<List<ChatMessageEntity>>
 
+    @Query("SELECT * FROM chat_messages WHERE conversationId = :cid ORDER BY time ASC, id ASC")
+    fun forConversation(cid: Long): Flow<List<ChatMessageEntity>>
+
+    @Query("SELECT * FROM chat_messages WHERE conversationId = :cid AND kind != 'status' ORDER BY time DESC, id DESC LIMIT :n")
+    suspend fun lastIn(cid: Long, n: Int): List<ChatMessageEntity>
+
     @Query("SELECT * FROM chat_messages ORDER BY time DESC LIMIT :n")
     suspend fun last(n: Int): List<ChatMessageEntity>
+
+    @Query("SELECT * FROM chat_messages WHERE id = :id")
+    suspend fun byId(id: Long): ChatMessageEntity?
+
+    @Query("SELECT attachments FROM chat_messages WHERE attachments != ''")
+    suspend fun allAttachmentJson(): List<String>
+
+    @Query("SELECT attachments FROM chat_messages WHERE conversationId = :cid AND attachments != ''")
+    suspend fun attachmentJsonIn(cid: Long): List<String>
 
     @Insert
     suspend fun insert(m: ChatMessageEntity): Long
 
+    @Update
+    suspend fun update(m: ChatMessageEntity)
+
+    @Query("DELETE FROM chat_messages WHERE conversationId = :cid")
+    suspend fun deleteConversation(cid: Long)
+
     @Query("DELETE FROM chat_messages")
+    suspend fun clear()
+}
+
+@Dao
+interface ConversationDao {
+    @Query("SELECT * FROM conversations ORDER BY pinned DESC, updatedAt DESC")
+    fun all(): Flow<List<ConversationEntity>>
+
+    @Query(
+        "SELECT * FROM conversations WHERE title LIKE '%' || :q || '%' OR id IN " +
+            "(SELECT conversationId FROM chat_messages WHERE text LIKE '%' || :q || '%') ORDER BY pinned DESC, updatedAt DESC"
+    )
+    fun search(q: String): Flow<List<ConversationEntity>>
+
+    @Query("SELECT * FROM conversations WHERE id = :id")
+    suspend fun byId(id: Long): ConversationEntity?
+
+    @Query("SELECT * FROM conversations WHERE id = :id")
+    fun flow(id: Long): Flow<ConversationEntity?>
+
+    @Query("SELECT COUNT(*) FROM conversations")
+    suspend fun count(): Int
+
+    @Insert
+    suspend fun insert(c: ConversationEntity): Long
+
+    @Query("UPDATE conversations SET title = :title WHERE id = :id")
+    suspend fun rename(id: Long, title: String)
+
+    @Query("UPDATE conversations SET pinned = :pinned WHERE id = :id")
+    suspend fun setPinned(id: Long, pinned: Boolean)
+
+    @Query("UPDATE conversations SET updatedAt = :time WHERE id = :id")
+    suspend fun touch(id: Long, time: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM conversations WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM conversations")
     suspend fun clear()
 }
 

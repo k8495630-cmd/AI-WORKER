@@ -31,16 +31,47 @@ class SafetyGateTest {
         assertTrue(hindi is SafetyVerdict.NeedsApproval)
     }
 
-    @Test fun sendPostAndAccountNeedApproval() {
-        assertTrue((click(ElementInfo(4, tag = "button", text = "Post")) as SafetyVerdict.NeedsApproval).category == "send")
+    // v4 niyam: post/send/normal submit bina poochhe; sirf paisa (aur account hamesha ke liye mitana) par manzoori
+    @Test fun sendPostAllowedAccountDeleteNeedsApproval() {
+        assertEquals(SafetyVerdict.Allow, click(ElementInfo(4, tag = "button", text = "Post")))
+        assertEquals(SafetyVerdict.Allow, click(ElementInfo(41, tag = "button", text = "Send message")))
+        assertEquals(SafetyVerdict.Allow, click(ElementInfo(42, tag = "button", text = "Save changes"), "https://site.com/settings"))
         assertTrue((click(ElementInfo(5, tag = "button", text = "Delete account")) as SafetyVerdict.NeedsApproval).category == "account")
     }
 
-    @Test fun formSubmitNeedsApprovalButSearchButtonAllowed() {
-        val submit = click(ElementInfo(6, tag = "button", text = "Register", isSubmit = true, inForm = true))
-        assertTrue(submit is SafetyVerdict.NeedsApproval && submit.category == "form")
-        val search = click(ElementInfo(7, tag = "button", text = "Search", isSubmit = true, inForm = true))
-        assertEquals(SafetyVerdict.Allow, search)
+    @Test fun normalFormSubmitRunsWithoutApproval() {
+        assertEquals(SafetyVerdict.Allow, click(ElementInfo(6, tag = "button", text = "Register", isSubmit = true, inForm = true)))
+        assertEquals(SafetyVerdict.Allow, click(ElementInfo(61, tag = "button", text = "Submit", isSubmit = true, inForm = true), "https://pmkisan.gov.in/form"))
+        assertEquals(SafetyVerdict.Allow, click(ElementInfo(62, tag = "button", text = "आवेदन जमा करें", isSubmit = true, inForm = true)))
+        assertEquals(SafetyVerdict.Allow, click(ElementInfo(7, tag = "button", text = "Search", isSubmit = true, inForm = true)))
+    }
+
+    @Test fun moneyActionsNeedFinalApproval() {
+        val labels = listOf("Pay ₹499", "Proceed to Pay", "Place Order", "Checkout", "Pay via UPI", "Transfer money",
+            "Withdraw", "Invest now", "Sell shares", "Recharge now", "Add money", "Donate", "पैसे भेजें", "निवेश करें", "रिचार्ज करें")
+        labels.forEachIndexed { i, l ->
+            val v = click(ElementInfo(100 + i, tag = "button", text = l))
+            assertTrue("$l should need approval", v is SafetyVerdict.NeedsApproval && v.category == "payment")
+        }
+    }
+
+    @Test fun nonMoneyLookalikesAllowed() {
+        assertEquals(SafetyVerdict.Allow, click(ElementInfo(200, tag = "a", text = "Transfer certificate download", href = "https://school.in/tc")))
+        assertEquals(SafetyVerdict.Allow, click(ElementInfo(201, tag = "button", text = "Subscribe")))
+    }
+
+    @Test fun paymentPageSubmitAndEnterNeedApproval() {
+        val v = click(ElementInfo(300, tag = "button", text = "Continue", isSubmit = true, inForm = true), "https://shop.com/checkout")
+        assertTrue(v is SafetyVerdict.NeedsApproval && v.category == "payment")
+        val upi = ElementInfo(301, tag = "input", type = "text", label = "UPI ID")
+        val t = SafetyGate.evaluate(PlannedAction(ActionType.TYPE, elementId = 301, text = "x@upi", submit = true), upi, "https://shop.com/payment", goal)
+        assertTrue(t is SafetyVerdict.NeedsApproval)
+    }
+
+    @Test fun aiSensitiveFlagMeansMoney() {
+        val v = SafetyGate.evaluate(PlannedAction(ActionType.CLICK, elementId = 8, sensitive = true),
+            ElementInfo(8, tag = "button", text = "Next"), "https://a.com", goal)
+        assertTrue(v is SafetyVerdict.NeedsApproval && v.category == "payment")
     }
 
     @Test fun plainLinkAllowed() {
@@ -73,10 +104,17 @@ class SafetyGateTest {
         assertFalse(SafetyGate.isSensitiveField(pin))
     }
 
-    @Test fun typeWithEnterOnSearchAllowedOnFormNeedsApproval() {
+    @Test fun typeWithEnterAllowedOnNormalPages() {
         val search = ElementInfo(14, tag = "input", type = "search", name = "q")
         assertEquals(SafetyVerdict.Allow, SafetyGate.evaluate(PlannedAction(ActionType.TYPE, elementId = 14, text = "phone", submit = true), search, "https://a.com", goal))
         val msg = ElementInfo(15, tag = "textarea", label = "Message")
-        assertTrue(SafetyGate.evaluate(PlannedAction(ActionType.TYPE, elementId = 15, text = "hi", submit = true), msg, "https://a.com", goal) is SafetyVerdict.NeedsApproval)
+        assertEquals(SafetyVerdict.Allow, SafetyGate.evaluate(PlannedAction(ActionType.TYPE, elementId = 15, text = "hi", submit = true), msg, "https://a.com", goal))
+    }
+
+    @Test fun otpPasswordStillHandedToUserOnAnyPage() {
+        val cap = ElementInfo(16, tag = "input", type = "text", placeholder = "Enter CAPTCHA")
+        assertTrue(SafetyGate.evaluate(PlannedAction(ActionType.TYPE, elementId = 16, text = "abcd"), cap, "https://sso.rajasthan.gov.in", goal) is SafetyVerdict.HandToUser)
+        val mpin = ElementInfo(17, tag = "input", type = "tel", label = "UPI PIN")
+        assertTrue(SafetyGate.evaluate(PlannedAction(ActionType.TYPE, elementId = 17, text = "1234"), mpin, "https://a.com", goal) is SafetyVerdict.HandToUser)
     }
 }

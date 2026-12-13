@@ -79,6 +79,9 @@ class Agent(private val client: GeminiClient?) {
         return AgentResult(obj.optString("reply", ""), steps, actions)
     }
 
+    /** Bina API key ke basic commands (v4 chat bhi isi ko istemal karta hai). */
+    fun offlineResult(message: String): AgentResult = offline(message)
+
     /** Bina internet/API key ke basic commands. */
     private fun offline(message: String): AgentResult {
         val m = message.lowercase().trim()

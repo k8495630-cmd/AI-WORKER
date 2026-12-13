@@ -11,7 +11,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** v2.0 (DB v1) ka data v3.0 (DB v2) mein migration ke baad bacha rehna chahiye. */
+/** v2.0 (DB v1) ka data v3.0 (DB v2) aur v4.0 (DB v3) migration ke baad bacha rehna chahiye. */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class MigrationTest {
@@ -33,12 +33,13 @@ class MigrationTest {
         }
 
         val room = Room.databaseBuilder(ctx, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_1_2)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
         val sdb = room.openHelper.writableDatabase // migration + Room schema validation here
-        assertEquals(2, sdb.version)
+        assertEquals(3, sdb.version)
         sdb.query("SELECT text FROM chat_messages").use { c -> c.moveToFirst(); assertEquals("namaste", c.getString(0)) }
+        sdb.query("SELECT conversationId FROM chat_messages").use { c -> c.moveToFirst(); assertEquals(1L, c.getLong(0)) }
         sdb.query("SELECT COUNT(*) FROM scheduled_tasks").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
         sdb.execSQL("INSERT INTO agent_tasks (goal, status, createdAt, updatedAt, stepCount, activeMillis, currentUrl, currentActivity, resultText, errorText, pendingJson, pendingReason, memorySuggestion, consecutiveFailures) VALUES ('g', 'QUEUED', 0, 0, 0, 0, '', '', '', '', '', '', '', 0)")
         sdb.query("SELECT COUNT(*) FROM agent_tasks").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }

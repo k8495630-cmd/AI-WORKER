@@ -12,8 +12,8 @@ android {
         applicationId = "com.aiworker.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "3.0"
+        versionCode = 5
+        versionName = "4.0"
         vectorDrawables { useSupportLibrary = true }
     }
 

@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,10 +16,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.*
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,10 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 
-/**
- * v3: neeche 4 tab (Home / Browser / Tasks / Settings). Browser ka ek hi WebView hamesha
- * composition mein rehta hai (doosre tab ke peeche), taaki AI agent tab badalne par bhi chalta rahe.
- */
+/** v4: Chat home + drawer (chat history + tools). */
 class MainActivity : ComponentActivity() {
 
     private val notifPermission =
@@ -89,119 +88,165 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class NavItem(val hi: String, val en: String, val icon: ImageVector)
+private const val R_CHAT = "chat"
 
-private const val TAB_HOME = 0
-private const val TAB_BROWSER = 1
-private const val TAB_TASKS = 2
-private const val TAB_SETTINGS = 3
+/** Drawer ke tools — sirf wahi jo sach mein chalte hain. */
+private data class DrawerTool(val route: String, val title: String, val icon: ImageVector)
 
+private val DRAWER_TOOLS = listOf(
+    DrawerTool("browser", "Browser", Icons.Filled.Language),
+    DrawerTool("tasks", "AI एजेंट के काम (Tasks)", Icons.Filled.Dashboard),
+    DrawerTool("agent", "एजेंट डैशबोर्ड", Icons.Filled.SmartToy),
+    DrawerTool("forms", "फ़ॉर्म भरो", Icons.Filled.Description),
+    DrawerTool("profile", "मेरी जानकारी", Icons.Filled.Badge),
+    DrawerTool("reminders", "Reminders", Icons.Filled.Alarm),
+    DrawerTool("instagram", "Instagram", Icons.Filled.PhotoCamera),
+    DrawerTool("memory", "Memory", Icons.Filled.Psychology),
+    DrawerTool("settings", "Settings", Icons.Filled.Settings)
+)
+
+/**
+ * v4: Chat hi home hai. Baayein drawer mein chat history (nayi/khojo/pin/naam badlo/mitao) aur saare tools.
+ * Browser ka ek hi WebView hamesha composition mein rehta hai (peeche), taaki AI agent chalta rahe.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppRoot(lang: String, openTaskId: Long, onTaskOpened: () -> Unit) {
     val core = AiWorkerApp.instance
+    val ctx = LocalContext.current
     val vm: ChatViewModel = viewModel()
-    var tab by rememberSaveable { mutableIntStateOf(TAB_HOME) }
-    /** Tab ke upar khula sub-screen: chat, forms, profile, reminders, instagram, memory, task */
-    var route by rememberSaveable { mutableStateOf<String?>(null) }
+    var route by rememberSaveable { mutableStateOf(R_CHAT) }
     var taskId by rememberSaveable { mutableLongStateOf(-1L) }
+    var liveVoice by rememberSaveable { mutableStateOf(false) }
     val canBack by core.browser.canGoBack.collectAsState()
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val conversation by vm.conversation.collectAsState()
 
     LaunchedEffect(openTaskId) {
         if (openTaskId > 0) { taskId = openTaskId; route = "task"; onTaskOpened() }
     }
 
     val openTask: (Long) -> Unit = { id -> taskId = id; route = "task" }
-    val openBrowser: () -> Unit = { route = null; tab = TAB_BROWSER }
-    val openTool: (String) -> Unit = { r -> route = r }
+    val openBrowser: () -> Unit = { route = "browser" }
+    val go: (String) -> Unit = { r -> route = r; scope.launch { drawer.close() } }
 
-    BackHandler(enabled = route != null) { route = null }
-    BackHandler(enabled = route == null && tab == TAB_BROWSER && canBack) { core.browser.goBack() }
-    BackHandler(enabled = route == null && tab != TAB_HOME && !(tab == TAB_BROWSER && canBack)) { tab = TAB_HOME }
+    val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) liveVoice = true
+        else Toast.makeText(ctx, "Live बातचीत के लिए माइक की अनुमति चाहिए", Toast.LENGTH_LONG).show()
+    }
+    val openLive: () -> Unit = {
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) liveVoice = true
+        else micPerm.launch(Manifest.permission.RECORD_AUDIO)
+    }
 
-    val items = listOf(
-        NavItem("Home", "Home", Icons.Filled.Home),
-        NavItem("Browser", "Browser", Icons.Filled.Language),
-        NavItem("Kaam", "Tasks", Icons.Filled.Dashboard),
-        NavItem("Settings", "Settings", Icons.Filled.Settings)
-    )
-    val showBrowser = route == null && tab == TAB_BROWSER
+    BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
+    BackHandler(enabled = !drawer.isOpen && route == "browser" && canBack) { core.browser.goBack() }
+    BackHandler(enabled = !drawer.isOpen && route != R_CHAT && !(route == "browser" && canBack)) {
+        route = if (route == "task") "tasks" else R_CHAT
+    }
 
     VoiceStopListener(lang)
 
-    Scaffold(
-        topBar = {
-            val r = route
-            if (r != null) {
-                TopAppBar(
-                    title = { Text(routeTitle(r, lang)) },
-                    navigationIcon = {
-                        IconButton(onClick = { route = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                    }
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        gesturesEnabled = route != "browser" || drawer.isOpen,
+        drawerContent = {
+            ModalDrawerSheet(Modifier.width(310.dp)) {
+                ChatHistoryDrawer(
+                    vm = vm,
+                    currentRoute = route,
+                    onNewChat = { vm.newChat(); go(R_CHAT) },
+                    onOpenChat = { id -> vm.openConversation(id); go(R_CHAT) },
+                    tools = { DRAWER_TOOLS.map { DrawerEntry(it.route, it.title, it.icon) } },
+                    onOpenTool = go
                 )
-            } else if (tab != TAB_BROWSER) {
-                CenterAlignedTopAppBar(title = { Text("AI WORKER") })
             }
-        },
-        bottomBar = {
-            NavigationBar {
-                items.forEachIndexed { i, it ->
-                    NavigationBarItem(
-                        selected = route == null && tab == i,
-                        onClick = { route = null; tab = i },
-                        icon = { Icon(it.icon, contentDescription = null) },
-                        label = { Text(T.s(lang, it.hi, it.en)) }
+        }
+    ) {
+        Scaffold(
+            topBar = {
+                if (route == R_CHAT) {
+                    TopAppBar(
+                        title = {
+                            Text(conversation?.title ?: "AI WORKER", maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Filled.Menu, "Menu") }
+                        },
+                        actions = {
+                            IconButton(onClick = openLive) { Icon(Icons.Filled.RecordVoiceOver, "Live बातचीत") }
+                            IconButton(onClick = { vm.newChat() }) { Icon(Icons.Filled.AddComment, "नई चैट") }
+                        }
+                    )
+                } else {
+                    TopAppBar(
+                        title = { Text(routeTitle(route)) },
+                        navigationIcon = {
+                            IconButton(onClick = { route = if (route == "task") "tasks" else R_CHAT }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                            }
+                        },
+                        actions = {
+                            IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Filled.Menu, "Menu") }
+                        }
                     )
                 }
             }
-        }
-    ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
-            if (showBrowser) BrowserToolbar(lang)
-            Box(Modifier.weight(1f)) {
-                // Persistent WebView layer: hamesha yahin rehta hai, sirf Browser tab par dikhta hai
-                BrowserHost(Modifier.fillMaxSize())
-                if (!showBrowser) {
-                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                        val r = route
-                        when {
-                            r == "chat" -> ChatScreen(vm, lang, core.speaker)
-                            r == "forms" -> FormScreen(lang, initialTab = 0)
-                            r == "profile" -> FormScreen(lang, initialTab = 1)
-                            r == "reminders" -> TasksScreen(lang)
-                            r == "instagram" -> InstagramScreen(lang)
-                            r == "memory" -> MemoryScreen(lang, onOpenTask = openTask)
-                            r == "task" && taskId > 0 -> TaskDetailScreen(
-                                taskId, lang,
-                                onBack = { route = null },
-                                onOpenTask = openTask,
-                                onOpenBrowser = openBrowser
-                            )
-                            tab == TAB_TASKS -> AgentTasksScreen(lang, onOpenTask = openTask, onOpenReminders = { route = "reminders" })
-                            tab == TAB_SETTINGS -> SettingsScreen(lang, onClearChat = { vm.clearChat() }, onOpenMemory = { route = "memory" })
-                            else -> HomeScreen(
-                                lang,
-                                onOpenTool = openTool,
-                                onOpenTask = openTask,
-                                onOpenBrowser = openBrowser,
-                                onOpenSettings = { route = null; tab = TAB_SETTINGS }
-                            )
+        ) { pad ->
+            val showBrowser = route == "browser"
+            Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
+                if (showBrowser) BrowserToolbar(lang)
+                Box(Modifier.weight(1f)) {
+                    // Persistent WebView layer: hamesha yahin rehta hai, sirf Browser par dikhta hai
+                    BrowserHost(Modifier.fillMaxSize())
+                    if (!showBrowser) {
+                        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                            when (route) {
+                                "forms" -> FormScreen(lang, initialTab = 0)
+                                "profile" -> FormScreen(lang, initialTab = 1)
+                                "reminders" -> TasksScreen(lang)
+                                "instagram" -> InstagramScreen(lang)
+                                "memory" -> MemoryScreen(lang, onOpenTask = openTask)
+                                "tasks" -> AgentTasksScreen(lang, onOpenTask = openTask, onOpenReminders = { route = "reminders" })
+                                "task" -> if (taskId > 0) TaskDetailScreen(
+                                    taskId, lang,
+                                    onBack = { route = "tasks" },
+                                    onOpenTask = openTask,
+                                    onOpenBrowser = openBrowser
+                                ) else ChatScreen(vm, lang, openBrowser, openTask, { route = "settings" }, liveVoice)
+                                "settings" -> SettingsScreen(lang, vm = vm, onClearChat = { vm.clearChat() }, onOpenMemory = { route = "memory" })
+                                "agent" -> HomeScreen(
+                                    lang,
+                                    onOpenTool = { r -> route = r },
+                                    onOpenTask = openTask,
+                                    onOpenBrowser = openBrowser,
+                                    onOpenSettings = { route = "settings" }
+                                )
+                                else -> ChatScreen(vm, lang, openBrowser, openTask, { route = "settings" }, liveVoice)
+                            }
                         }
                     }
                 }
             }
         }
     }
+
+    if (liveVoice) LiveVoiceDialog(vm, onClose = { liveVoice = false })
 }
 
-private fun routeTitle(r: String, lang: String): String = when (r) {
-    "chat" -> T.s(lang, "Chat sahayak", "Chat assistant")
-    "forms" -> T.s(lang, "Form bharo", "Fill forms")
-    "profile" -> T.s(lang, "Meri jankari", "My details")
+private fun routeTitle(r: String): String = when (r) {
+    "browser" -> "Browser"
+    "forms" -> "फ़ॉर्म भरो"
+    "profile" -> "मेरी जानकारी"
     "reminders" -> "Reminders"
     "instagram" -> "Instagram"
     "memory" -> "Memory"
-    "task" -> T.s(lang, "Task ki jankari", "Task details")
+    "tasks" -> "AI एजेंट के काम"
+    "task" -> "Task की जानकारी"
+    "agent" -> "एजेंट डैशबोर्ड"
+    "settings" -> "Settings"
     else -> "AI WORKER"
 }
 

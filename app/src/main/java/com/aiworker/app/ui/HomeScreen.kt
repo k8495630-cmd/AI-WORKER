@@ -155,7 +155,7 @@ fun HomeScreen(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("AI WORKER", style = MaterialTheme.typography.titleLarge)
-                    Text(T.s(lang, "Autonomous AI Agent • v3.0", "Autonomous AI Agent • v3.0"),
+                    Text(T.s(lang, "Autonomous AI Agent • v4.0", "Autonomous AI Agent • v4.0"),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 StatusPill(if (online) "Online" else "Offline", if (online) Brand.Green else Brand.Red)

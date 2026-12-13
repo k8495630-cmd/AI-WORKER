@@ -25,11 +25,15 @@ import com.aiworker.app.AiWorkerApp
 import com.aiworker.app.ai.AiErrors
 import com.aiworker.app.ai.GeminiClient
 import com.aiworker.app.data.BackupManager
+import com.aiworker.app.util.Languages
 import com.aiworker.app.worker.TaskScheduler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
-fun SettingsScreen(lang: String, onClearChat: () -> Unit, onOpenMemory: () -> Unit) {
+fun SettingsScreen(lang: String, vm: ChatViewModel? = null, onClearChat: () -> Unit, onOpenMemory: () -> Unit) {
     val ctx = LocalContext.current
     val core = AiWorkerApp.instance
     val scope = rememberCoroutineScope()
@@ -50,6 +54,28 @@ fun SettingsScreen(lang: String, onClearChat: () -> Unit, onOpenMemory: () -> Un
     var confirmDelete by remember { mutableStateOf(false) }
     var backupMsg by remember { mutableStateOf("") }
     var permTick by remember { mutableIntStateOf(0) }
+    // v4
+    var replyLang by remember { mutableStateOf(core.settings.replyLang) }
+    var sttLang by remember { mutableStateOf(core.settings.sttLang) }
+    var ttsVoice by remember { mutableStateOf(core.settings.ttsVoice) }
+    val voiceReplyOn by core.settings.voiceReplyFlow.collectAsState()
+    var liveAuto by remember { mutableStateOf(core.settings.liveAutoListen) }
+    var routing by remember { mutableStateOf(core.settings.chatAgentRouting) }
+    var voiceTick by remember { mutableIntStateOf(0) }
+    var storageTick by remember { mutableIntStateOf(0) }
+    var storageMsg by remember { mutableStateOf("") }
+    var confirmChats by remember { mutableStateOf(false) }
+    val conversations = vm?.conversations?.collectAsState()
+    val chatCount = conversations?.value?.size ?: 0
+    var attachSize by remember { mutableLongStateOf(0L) }
+    var cacheSize by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(storageTick) {
+        withContext(Dispatchers.IO) {
+            attachSize = com.aiworker.app.attach.AttachmentProcessor.dirSize(ctx)
+            cacheSize = ctx.cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        }
+    }
+    LaunchedEffect(Unit) { delay(1500); voiceTick++ }
 
     fun granted(p: String) = ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
     val micOk = remember(permTick) { granted(Manifest.permission.RECORD_AUDIO) }
@@ -102,6 +128,8 @@ fun SettingsScreen(lang: String, onClearChat: () -> Unit, onOpenMemory: () -> Un
             OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text("Gemini API key") }, visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            PickerRow("Model चुनें", MODEL_CHOICES.map { it to it } + ("" to "अपना नाम लिखें (नीचे)"),
+                if (model in MODEL_CHOICES) model else "") { if (it.isNotBlank()) { model = it; core.settings.model = it } }
             OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text("Model") },
                 supportingText = { Text(T.s(lang,
@@ -160,7 +188,6 @@ fun SettingsScreen(lang: String, onClearChat: () -> Unit, onOpenMemory: () -> Un
         GlassCard {
             SectionTitle(T.s(lang, "🎙️ Awaaz (Voice)", "🎙️ Voice"))
             ToggleRow(T.s(lang, "Task ki progress bol kar sunao", "Narrate task progress"), speakProgress) { core.settings.speakProgress = it }
-            ToggleRow(T.s(lang, "Chat ke jawab bol kar sunao", "Speak chat replies"), speak) { speak = it; core.settings.speakReplies = it }
             ToggleRow(T.s(lang, "Mic se bola kaam turant shuru karo", "Start voice tasks immediately"), autoStart) { autoStart = it; core.settings.voiceAutoStart = it }
             ToggleRow(T.s(lang, "Task ke dauraan \"ruko\"/\"stop\" sunte raho", "Listen for \"stop\" during a task"), voiceStop) {
                 core.settings.voiceStop = it
@@ -169,6 +196,80 @@ fun SettingsScreen(lang: String, onClearChat: () -> Unit, onOpenMemory: () -> Un
             Text(T.s(lang, "\"Ruko\" sunna sirf tab chalta hai jab app khula ho (screen par). Isse battery thodi zyada lagti hai.",
                 "Stop-word listening works only while the app is open on screen and uses a bit more battery."),
                 style = MaterialTheme.typography.labelSmall)
+        }
+
+        // ---------- v4: Bhasha ----------
+        GlassCard {
+            SectionTitle("🌐 भाषा (Language)")
+            PickerRow("जवाब की भाषा", listOf("auto" to "अपने आप (जिस भाषा में लिखें/बोलें)") +
+                Languages.ALL.map { it.code to "${it.native} (${it.english})" }, replyLang) {
+                replyLang = it; core.settings.replyLang = it
+            }
+            PickerRow("बोलकर लिखने (mic) की भाषा", Languages.ALL.map { it.code to "${it.native} (${it.english})" }, sttLang) {
+                sttLang = it; core.settings.sttLang = it
+            }
+            Text("ऊपर की भाषा से mic सुनता है। आवाज़ में जवाब (TTS) फ़ोन के Text-to-speech engine पर निर्भर है — " +
+                "हर भाषा की आवाज़ हर फ़ोन में नहीं होती (Settings → Text-to-speech में Google की भाषा डाउनलोड कर सकते हैं)।",
+                style = MaterialTheme.typography.labelSmall)
+        }
+
+        // ---------- v4: Awaaz + Live ----------
+        GlassCard {
+            SectionTitle("🔊 आवाज़ और Live बातचीत")
+            ToggleRow("चैट के जवाब बोलकर सुनाओ", voiceReplyOn) { core.settings.setVoiceReply(it); speak = it }
+            ToggleRow("Live बातचीत: जवाब के बाद अपने आप फिर सुनो", liveAuto) { liveAuto = it; core.settings.liveAutoListen = it }
+            val voices = remember(voiceTick) { core.speaker.voices() }
+            PickerRow("आवाज़ चुनें", listOf("" to "Default (भाषा के हिसाब से)") + voices.map { it.name to it.label }, ttsVoice) {
+                ttsVoice = it; core.settings.ttsVoice = it; core.speaker.preferredVoice = it
+            }
+            if (voices.isEmpty()) Text("आवाज़ों की लिस्ट अभी नहीं मिली (TTS तैयार हो रहा है)।", style = MaterialTheme.typography.labelSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { voiceTick++ }) { Text("लिस्ट ताज़ा करें") }
+                OutlinedButton(onClick = {
+                    core.speaker.speak("नमस्ते! मैं AI WORKER हूँ। Hello, I am AI WORKER.", sttLang)
+                }) { Text("आवाज़ सुनें") }
+            }
+            Text("Live बातचीत: चैट स्क्रीन पर ऊपर 🗣️ बटन दबाएँ। गोले को दबाकर बीच में रोक सकते हैं, \"रुको\" बोलकर बंद।",
+                style = MaterialTheme.typography.labelSmall)
+        }
+
+        // ---------- v4: Chat history ----------
+        GlassCard {
+            SectionTitle("💬 चैट history")
+            Text("कुल चैट: $chatCount", style = MaterialTheme.typography.bodyMedium)
+            ToggleRow("वेबसाइट वाले काम चैट से AI एजेंट को अपने आप दो", routing) { routing = it; core.settings.chatAgentRouting = it }
+            Button(onClick = { confirmChats = true }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
+                Text("सारी चैट मिटाओ")
+            }
+        }
+
+        // ---------- v4: Storage ----------
+        GlassCard {
+            SectionTitle("🗂️ स्टोरेज / कैश")
+            Text("चैट की फ़ाइलें: ${sizeLabel(attachSize)} • कैश: ${sizeLabel(cacheSize)}", style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        withContext(Dispatchers.IO) { ctx.cacheDir.listFiles()?.forEach { it.deleteRecursively() } }
+                        runCatching { if (core.browser.isCreated) core.browser.webView.clearCache(true) }
+                        storageTick++
+                        storageMsg = "कैश साफ़ हो गया ✔"
+                    }
+                }) { Text("कैश साफ़ करो") }
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        val freed = withContext(Dispatchers.IO) {
+                            val keep = core.db.chat().allAttachmentJson()
+                                .flatMap { com.aiworker.app.attach.Attachment.listFromJson(it) }.map { it.path }.toMutableSet()
+                            vm?.attachments?.value?.forEach { keep += it.path }
+                            com.aiworker.app.attach.AttachmentProcessor.deleteUnreferenced(ctx, keep)
+                        }
+                        storageTick++
+                        storageMsg = "बेकार फ़ाइलें हटाईं: ${sizeLabel(freed)}"
+                    }
+                }) { Text("बेकार फ़ाइलें हटाओ") }
+            }
+            if (storageMsg.isNotEmpty()) Text(storageMsg, style = MaterialTheme.typography.bodySmall)
         }
 
         // ---------- Notifications ----------
@@ -229,13 +330,15 @@ fun SettingsScreen(lang: String, onClearChat: () -> Unit, onOpenMemory: () -> Un
             SectionTitle(T.s(lang, "🛡️ Privacy aur suraksha", "🛡️ Privacy & safety"))
             Text(T.s(lang,
                 "• Website ka text sirf data maana jaata hai, AI uske 'hukm' nahi maanta.\n" +
-                    "• Payment, order, form submit, post, message, account setting se pehle app rukta hai aur aapse poochta hai.\n" +
+                    "• v4 niyam: normal kaam (website/app kholna, search, normal form bharna aur submit) bina poochhe hote hain.\n" +
+                    "• Paise wale kaam (payment, UPI, bank transfer, withdrawal, investment, khareed/checkout) se pehle app rukta hai aur aapki aakhri manzoori leta hai.\n" +
                     "• OTP/CAPTCHA/password aap khud bharte hain; app inhe kabhi save nahi karta.\n" +
-                    "• Page ka text aapke task ke liye Google Gemini ko bheja jaata hai.",
+                    "• Page ka text aur chat mein judi files (photo/PDF/audio/video) jawab ke liye Google Gemini ko bheji jaati hain.",
                 "• Website text is treated as data, never as instructions.\n" +
-                    "• The app pauses for your approval before payments, orders, form submits, posts, messages or account changes.\n" +
+                    "• v4 rule: normal actions (open sites/apps, search, fill and submit normal forms) run without asking.\n" +
+                    "• Money actions (payment, UPI, bank transfer, withdrawal, investments, purchase/checkout) always wait for your final approval.\n" +
                     "• You enter OTP/CAPTCHA/passwords yourself; the app never stores them.\n" +
-                    "• Page text is sent to Google Gemini to do your task."),
+                    "• Page text and files you attach in chat are sent to Google Gemini to answer."),
                 style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -249,7 +352,7 @@ fun SettingsScreen(lang: String, onClearChat: () -> Unit, onOpenMemory: () -> Un
         // ---------- About ----------
         GlassCard {
             SectionTitle(T.s(lang, "ℹ️ About", "ℹ️ About"))
-            Text("AI Worker v3.0 – Autonomous AI Agent", style = MaterialTheme.typography.bodyMedium)
+            Text("AI Worker v4.0 – Chat + Autonomous AI Agent", style = MaterialTheme.typography.bodyMedium)
             Text(T.s(lang,
                 "Imaandari se: AI browser automation app ke andar WebView mein chalta hai, isliye sirf tab tak jab tak app ka process zinda hai. " +
                     "Task chalte samay ek notification dikhti hai (foreground service) taaki Android app band na kare. Agar aap app ko Recent apps se hata dein " +
@@ -260,6 +363,16 @@ fun SettingsScreen(lang: String, onClearChat: () -> Unit, onOpenMemory: () -> Un
                     "Fully continuous automation after the app is killed would need a server/cloud browser, which this version does not have."),
                 style = MaterialTheme.typography.bodySmall)
         }
+    }
+
+    if (confirmChats) {
+        AlertDialog(
+            onDismissRequest = { confirmChats = false },
+            title = { Text("सारी चैट मिटा दें?") },
+            text = { Text("सारी चैट और उनकी फ़ाइलें हट जाएँगी। AI एजेंट के काम, reminders और मेरी जानकारी बची रहेगी।") },
+            confirmButton = { TextButton(onClick = { confirmChats = false; onClearChat(); storageTick++ }) { Text("हाँ, मिटाओ") } },
+            dismissButton = { TextButton(onClick = { confirmChats = false }) { Text("नहीं") } }
+        )
     }
 
     if (confirmDelete) {
@@ -274,7 +387,8 @@ fun SettingsScreen(lang: String, onClearChat: () -> Unit, onOpenMemory: () -> Un
                     scope.launch {
                         TaskScheduler.cancelAll(ctx)
                         clearAgentMemory()
-                        core.db.chat().clear(); core.db.history().clear()
+                        core.db.chat().clear(); core.db.conversations().clear(); core.db.history().clear()
+                        withContext(Dispatchers.IO) { com.aiworker.app.attach.AttachmentProcessor.dir(ctx).deleteRecursively() }
                         core.secure.clearAll()
                         key = ""; savedMsg = T.s(lang, "Sab mit gaya", "All deleted")
                     }
@@ -298,5 +412,28 @@ private fun PermRow(label: String, ok: Boolean, onRequest: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
         if (ok) StatusPill("ON", Brand.Green) else TextButton(onClick = onRequest) { Text("Allow") }
+    }
+}
+
+val MODEL_CHOICES = listOf("gemini-flash-lite-latest", "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro")
+
+/** Saada dropdown (bina experimental API). */
+@Composable
+fun PickerRow(label: String, options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val current = options.firstOrNull { it.first == selected }?.second ?: selected.ifBlank { "—" }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Box {
+            OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(current, Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(" ▾")
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                options.forEach { (k, v) ->
+                    DropdownMenuItem(text = { Text(v) }, onClick = { open = false; onSelect(k) })
+                }
+            }
+        }
     }
 }
