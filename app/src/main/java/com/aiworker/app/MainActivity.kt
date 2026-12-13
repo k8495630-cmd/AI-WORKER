@@ -26,7 +26,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aiworker.app.ui.*
+import com.aiworker.app.agent.TaskStatus
+import com.aiworker.app.agent.VoiceCommands
 import com.aiworker.app.util.Notifier
+import com.aiworker.app.util.VoiceInput
+import android.content.pm.PackageManager
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
 
 /**
  * v3: neeche 4 tab (Home / Browser / Tasks / Settings). Browser ka ek hi WebView hamesha
@@ -119,6 +127,8 @@ private fun AppRoot(lang: String, openTaskId: Long, onTaskOpened: () -> Unit) {
     )
     val showBrowser = route == null && tab == TAB_BROWSER
 
+    VoiceStopListener(lang)
+
     Scaffold(
         topBar = {
             val r = route
@@ -193,4 +203,39 @@ private fun routeTitle(r: String, lang: String): String = when (r) {
     "memory" -> "Memory"
     "task" -> T.s(lang, "Task ki jankari", "Task details")
     else -> "AI WORKER"
+}
+
+/**
+ * Settings mein "ruko/stop sunte raho" chalu ho aur task chal raha ho, to mic baar-baar sunta hai.
+ * "ruko" / "stop" / "रुको" sunte hi task rok deta hai. Sirf jab app saamne khula ho.
+ */
+@Composable
+private fun VoiceStopListener(lang: String) {
+    val ctx = LocalContext.current
+    val core = AiWorkerApp.instance
+    val enabled by core.settings.voiceStopFlow.collectAsState()
+    val live by core.engine.live.collectAsState()
+    val running = live.status == TaskStatus.RUNNING
+    val hasMic = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    if (!enabled || !running || !hasMic) return
+    val voice = remember { VoiceInput(ctx) }
+    DisposableEffect(Unit) { onDispose { voice.stop() } }
+    LaunchedEffect(Unit) {
+        if (!voice.available) return@LaunchedEffect
+        while (true) {
+            val done = kotlinx.coroutines.CompletableDeferred<String>()
+            voice.start(lang,
+                onPartial = { if (VoiceCommands.isStop(it) && !done.isCompleted) done.complete(it) },
+                onResult = { if (!done.isCompleted) done.complete(it) },
+                onError = { if (!done.isCompleted) done.complete("") })
+            val heard = done.await()
+            voice.stop()
+            if (VoiceCommands.isStop(heard)) {
+                core.engine.stop()
+                Toast.makeText(ctx, T.s(lang, "Task roka gaya", "Task stopped"), Toast.LENGTH_SHORT).show()
+                break
+            }
+            delay(700)
+        }
+    }
 }

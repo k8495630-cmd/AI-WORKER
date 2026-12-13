@@ -26,6 +26,19 @@ jobs:
       - name: Build debug and release APK
         run: gradle :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace
 
+      - name: Unit tests
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+
       - name: Rename APKs
         run: |
           mkdir -p out
