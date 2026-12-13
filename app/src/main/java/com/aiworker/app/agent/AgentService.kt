@@ -37,7 +37,7 @@ class AgentService : Service() {
         if (intent?.action == ACTION_STOP) {
             AiWorkerApp.instance.engine.stop()
         }
-        val n = build("AI Worker kaam kar raha hai…", "")
+        val n = build("AI Worker kaam kar raha hai…", "", AiWorkerApp.instance.engine.live.value.taskId ?: -1L)
         try {
             ServiceCompat.startForeground(
                 this, NOTIF_ID, n,
@@ -60,7 +60,7 @@ class AgentService : Service() {
                     }
                     runCatching {
                         androidx.core.app.NotificationManagerCompat.from(this@AgentService)
-                            .notify(NOTIF_ID, build(title, s.activity))
+                            .notify(NOTIF_ID, build(title, s.activity, s.taskId ?: -1L))
                     }
                 }
             }
@@ -68,7 +68,7 @@ class AgentService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun build(title: String, text: String) = NotificationCompat.Builder(this, AiWorkerApp.CHANNEL_AGENT)
+    private fun build(title: String, text: String, taskId: Long = -1L) = NotificationCompat.Builder(this, AiWorkerApp.CHANNEL_AGENT)
         .setSmallIcon(R.drawable.ic_notification)
         .setContentTitle(title)
         .setContentText(text.ifBlank { "Live progress ke liye kholiye" })
@@ -77,7 +77,10 @@ class AgentService : Service() {
         .setOnlyAlertOnce(true)
         .setSilent(true)
         .setContentIntent(
-            PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java),
+            PendingIntent.getActivity(this, 1,
+                Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .apply { if (taskId > 0) putExtra(com.aiworker.app.util.Notifier.EXTRA_TASK_ID, taskId) },
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         )
         .addAction(

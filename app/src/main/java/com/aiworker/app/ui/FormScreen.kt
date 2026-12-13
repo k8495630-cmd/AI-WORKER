@@ -24,9 +24,9 @@ import org.json.JSONObject
  * khaali fields bharta hai. Submit, OTP aur CAPTCHA hamesha aap khud karte hain.
  */
 @Composable
-fun FormScreen(lang: String) {
+fun FormScreen(lang: String, initialTab: Int = 0) {
     val core = AiWorkerApp.instance
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
     Column(Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = tab) {
             Tab(tab == 0, { tab = 0 }, text = { Text(T.s(lang, "Form bharo", "Fill form")) })
