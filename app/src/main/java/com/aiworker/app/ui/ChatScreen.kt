@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.TextSnippet
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -109,7 +111,7 @@ private fun kindIcon(k: AttachKind): ImageVector = when (k) {
     AttachKind.XLSX -> Icons.Filled.TableChart
     AttachKind.VIDEO -> Icons.Filled.Movie
     AttachKind.AUDIO -> Icons.Filled.GraphicEq
-    AttachKind.TEXT -> Icons.Filled.TextSnippet
+    AttachKind.TEXT -> Icons.AutoMirrored.Filled.TextSnippet
     AttachKind.LOCATION -> Icons.Filled.LocationOn
     AttachKind.OTHER -> Icons.Filled.AttachFile
 }
@@ -253,7 +255,7 @@ fun ChatScreen(
         // ---------- Messages ----------
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (messages.isEmpty()) {
-                EmptyState(lang, hasKey, onPick = { input = it }, onOpenSettings = onOpenSettings)
+                EmptyState(hasKey, onPick = { input = it }, onOpenSettings = onOpenSettings)
             } else {
                 LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.dp), state = listState,
                     contentPadding = PaddingValues(vertical = 8.dp)) {
@@ -406,7 +408,7 @@ private fun AttachMenuItem(text: String, icon: ImageVector, onClick: () -> Unit)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EmptyState(lang: String, hasKey: Boolean, onPick: (String) -> Unit, onOpenSettings: () -> Unit) {
+private fun EmptyState(hasKey: Boolean, onPick: (String) -> Unit, onOpenSettings: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center) {
         Icon(Icons.Filled.AutoAwesome, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
@@ -530,7 +532,7 @@ private fun MessageItem(m: ChatMessageEntity, onSpeak: (String) -> Unit, onOpenT
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { copyText(ctx, m.text) }, Modifier.size(36.dp)) { Icon(Icons.Filled.ContentCopy, "कॉपी", Modifier.size(18.dp)) }
                         IconButton(onClick = { shareText(ctx, m.text) }, Modifier.size(36.dp)) { Icon(Icons.Filled.Share, "शेयर", Modifier.size(18.dp)) }
-                        IconButton(onClick = { onSpeak(m.text) }, Modifier.size(36.dp)) { Icon(Icons.Filled.VolumeUp, "सुनें", Modifier.size(18.dp)) }
+                        IconButton(onClick = { onSpeak(m.text) }, Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Filled.VolumeUp, "सुनें", Modifier.size(18.dp)) }
                         if (m.kind == "report" && m.taskId > 0) TextButton(onClick = { onOpenTask(m.taskId) }) { Text("पूरी जानकारी") }
                     }
                 }

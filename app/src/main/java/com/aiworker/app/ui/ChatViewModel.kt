@@ -295,40 +295,38 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Gemini ke faisle par amal. @return jawab ka text */
-    private suspend fun handle(d: ChatDecision, cid: Long, userText: String): String {
-        val hasKey = core.secure.apiKey.isNotBlank()
-        return when (d.mode) {
-            ChatDecision.Mode.TASK -> {
-                if (hasKey && core.settings.chatAgentRouting) {
-                    val goal = d.taskGoal.ifBlank { userText }
-                    insertModel(cid, d.reply)
-                    core.chatBridge.startTask(goal, cid)
-                    core.db.history().insert(TaskHistoryEntity(title = goal.take(60), detail = "Chat se AI agent ko diya", status = "PENDING"))
-                    return d.reply
-                }
-                val r = d.reply + "\n\n_(Website wala kaam apne aap chalane ke liye Settings mein 'chat se AI agent' चालू करें।)_"
-                insertModel(cid, r)
-                return r
-            }
-            ChatDecision.Mode.ACTIONS -> {
-                insertModel(cid, d.reply)
-                val (direct, needApproval) = ChatActionPolicy.split(d.actions)
-                for (a in direct) {
-                    val (ok, info) = ActionExecutor.execute(getApplication(), a)
-                    insertModel(cid, (if (ok) "✅ " else "❌ ") + info, kind = "status")
-                    core.db.history().insert(TaskHistoryEntity(title = a.describe(), detail = info, status = if (ok) "SUCCESS" else "FAILED"))
-                }
-                if (needApproval.isNotEmpty()) {
-                    pendingConversation = cid
-                    pending.value = needApproval
-                }
-                return d.reply
-            }
-            ChatDecision.Mode.CHAT -> {
-                insertModel(cid, d.reply)
-                return d.reply
-            }
+    private suspend fun handle(d: ChatDecision, cid: Long, userText: String): String = when (d.mode) {
+        ChatDecision.Mode.TASK -> handleTask(d, cid, userText)
+        ChatDecision.Mode.ACTIONS -> handleActions(d, cid)
+        ChatDecision.Mode.CHAT -> { insertModel(cid, d.reply); d.reply }
+    }
+
+    private suspend fun handleTask(d: ChatDecision, cid: Long, userText: String): String {
+        if (core.secure.apiKey.isNotBlank() && core.settings.chatAgentRouting) {
+            val goal = d.taskGoal.ifBlank { userText }
+            insertModel(cid, d.reply)
+            core.chatBridge.startTask(goal, cid)
+            core.db.history().insert(TaskHistoryEntity(title = goal.take(60), detail = "Chat se AI agent ko diya", status = "PENDING"))
+            return d.reply
         }
+        val r = d.reply + "\n\n_(वेबसाइट वाला काम अपने आप चलाने के लिए Settings → चैट history में 'वेबसाइट वाले काम चैट से AI एजेंट को दो' चालू करें।)_"
+        insertModel(cid, r)
+        return r
+    }
+
+    private suspend fun handleActions(d: ChatDecision, cid: Long): String {
+        insertModel(cid, d.reply)
+        val (direct, needApproval) = ChatActionPolicy.split(d.actions)
+        for (a in direct) {
+            val (ok, info) = ActionExecutor.execute(getApplication(), a)
+            insertModel(cid, (if (ok) "✅ " else "❌ ") + info, kind = "status")
+            core.db.history().insert(TaskHistoryEntity(title = a.describe(), detail = info, status = if (ok) "SUCCESS" else "FAILED"))
+        }
+        if (needApproval.isNotEmpty()) {
+            pendingConversation = cid
+            pending.value = needApproval
+        }
+        return d.reply
     }
 
     fun stop() {
