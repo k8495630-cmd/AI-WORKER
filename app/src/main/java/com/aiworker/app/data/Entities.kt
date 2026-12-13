@@ -32,3 +32,58 @@ data class ScheduledTaskEntity(
     val workName: String,
     val active: Boolean = true
 )
+
+/** v3: Autonomous agent ka ek task. status = TaskStatus ka naam. Har step ke baad update hota hai. */
+@Entity(tableName = "agent_tasks")
+data class AgentTaskEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val goal: String,
+    val status: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val stepCount: Int = 0,
+    val activeMillis: Long = 0,
+    val currentUrl: String = "",
+    val currentActivity: String = "",
+    val resultText: String = "",
+    val errorText: String = "",
+    val pendingJson: String = "",
+    val pendingReason: String = "",
+    val memorySuggestion: String = "",
+    val consecutiveFailures: Int = 0
+)
+
+/** Task ka har step (log). outcome = StepOutcome ka naam. */
+@Entity(tableName = "agent_steps")
+data class AgentStepEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val taskId: Long,
+    val stepIndex: Int,
+    val actionType: String,
+    val actionJson: String,
+    val description: String,
+    val outcome: String,
+    val observation: String,
+    val screenshotPath: String = "",
+    val url: String = "",
+    val time: Long = System.currentTimeMillis()
+)
+
+/** Poore hue task ka natija (Memory mein dikhta hai). */
+@Entity(tableName = "saved_results")
+data class SavedResultEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val taskId: Long,
+    val title: String,
+    val content: String,
+    val data: String = "",
+    val time: Long = System.currentTimeMillis()
+)
+
+/** User ki pasand, sirf user ki anumati se save hoti hai. */
+@Entity(tableName = "memory_prefs")
+data class MemoryPrefEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val text: String,
+    val time: Long = System.currentTimeMillis()
+)

@@ -19,10 +19,21 @@ object Notifier {
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
 
-    fun show(ctx: Context, id: Int, title: String, text: String) {
+    const val EXTRA_TASK_ID = "open_task_id"
+
+    fun showTask(ctx: Context, id: Int, title: String, text: String, taskId: Long) =
+        show(ctx, id, title, text, taskId)
+
+    fun cancel(ctx: Context, id: Int) {
+        runCatching { NotificationManagerCompat.from(ctx).cancel(id) }
+    }
+
+    fun show(ctx: Context, id: Int, title: String, text: String, taskId: Long = -1L) {
         if (!canNotify(ctx)) return
+        val intent = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        if (taskId > 0) intent.putExtra(EXTRA_TASK_ID, taskId)
         val pi = PendingIntent.getActivity(
-            ctx, 0, Intent(ctx, MainActivity::class.java),
+            ctx, id, intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val n = NotificationCompat.Builder(ctx, AiWorkerApp.CHANNEL_TASKS)

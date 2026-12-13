@@ -18,18 +18,18 @@ import java.net.URLEncoder
  * v2: busy (503/429/overloaded) ya network error par apne aap 3 baar dobara koshish
  * (1s, 3s, 6s ruk kar), phir fallback models try karta hai. User ka chuna model hamesha pehle.
  */
-class GeminiClient(private val apiKey: String, private val model: String) {
+class GeminiClient(private val apiKey: String, private val model: String) : LlmClient {
 
     data class Turn(val role: String, val text: String) // role: "user" ya "model"
 
     /** Status batane ke liye: attempt (1 se shuru), kaunsa model, fallback hai ya nahi. */
     data class Status(val attempt: Int, val model: String, val isFallback: Boolean)
 
-    suspend fun generate(
+    override suspend fun generate(
         system: String,
         turns: List<Turn>,
-        json: Boolean = false,
-        onStatus: ((Status) -> Unit)? = null
+        json: Boolean,
+        onStatus: ((Status) -> Unit)?
     ): String {
         val models = (listOf(model.trim().ifEmpty { DEFAULT_PRIMARY }) + FALLBACK_MODELS).distinct()
         var lastError: GeminiException? = null

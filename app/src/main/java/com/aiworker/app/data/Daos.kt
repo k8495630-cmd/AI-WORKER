@@ -59,3 +59,75 @@ interface ScheduleDao {
     @Query("DELETE FROM scheduled_tasks")
     suspend fun clear()
 }
+
+@Dao
+interface AgentDao {
+    @Insert
+    suspend fun insertTask(t: AgentTaskEntity): Long
+
+    @Update
+    suspend fun updateTask(t: AgentTaskEntity)
+
+    @Query("SELECT * FROM agent_tasks WHERE id = :id")
+    suspend fun task(id: Long): AgentTaskEntity?
+
+    @Query("SELECT * FROM agent_tasks WHERE id = :id")
+    fun taskFlow(id: Long): Flow<AgentTaskEntity?>
+
+    @Query("SELECT * FROM agent_tasks ORDER BY createdAt DESC")
+    fun allTasks(): Flow<List<AgentTaskEntity>>
+
+    @Query("SELECT * FROM agent_tasks WHERE status IN (:statuses) ORDER BY createdAt ASC")
+    suspend fun tasksWithStatus(statuses: List<String>): List<AgentTaskEntity>
+
+    @Query("DELETE FROM agent_tasks WHERE id = :id")
+    suspend fun deleteTask(id: Long)
+
+    @Query("DELETE FROM agent_tasks")
+    suspend fun clearTasks()
+
+    @Insert
+    suspend fun insertStep(s: AgentStepEntity): Long
+
+    @Query("SELECT * FROM agent_steps WHERE taskId = :taskId ORDER BY stepIndex ASC, id ASC")
+    suspend fun steps(taskId: Long): List<AgentStepEntity>
+
+    @Query("SELECT * FROM agent_steps WHERE taskId = :taskId ORDER BY stepIndex ASC, id ASC")
+    fun stepsFlow(taskId: Long): Flow<List<AgentStepEntity>>
+
+    @Query("DELETE FROM agent_steps WHERE taskId = :taskId")
+    suspend fun deleteSteps(taskId: Long)
+
+    @Query("DELETE FROM agent_steps")
+    suspend fun clearSteps()
+
+    @Insert
+    suspend fun insertResult(r: SavedResultEntity): Long
+
+    @Query("SELECT * FROM saved_results ORDER BY time DESC")
+    fun results(): Flow<List<SavedResultEntity>>
+
+    @Query("DELETE FROM saved_results WHERE id = :id")
+    suspend fun deleteResult(id: Long)
+
+    @Query("DELETE FROM saved_results WHERE taskId = :taskId")
+    suspend fun deleteResultsForTask(taskId: Long)
+
+    @Query("DELETE FROM saved_results")
+    suspend fun clearResults()
+
+    @Insert
+    suspend fun insertPref(p: MemoryPrefEntity): Long
+
+    @Query("SELECT * FROM memory_prefs ORDER BY time DESC")
+    fun prefs(): Flow<List<MemoryPrefEntity>>
+
+    @Query("SELECT * FROM memory_prefs ORDER BY time DESC")
+    suspend fun prefList(): List<MemoryPrefEntity>
+
+    @Query("DELETE FROM memory_prefs WHERE id = :id")
+    suspend fun deletePref(id: Long)
+
+    @Query("DELETE FROM memory_prefs")
+    suspend fun clearPrefs()
+}

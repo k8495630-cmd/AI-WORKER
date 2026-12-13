@@ -3,9 +3,18 @@ package com.aiworker.app
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import com.aiworker.app.agent.AgentEngine
+import com.aiworker.app.browser.BrowserController
+import com.aiworker.app.browser.WebViewBrowserBackend
 import com.aiworker.app.data.AppDatabase
 import com.aiworker.app.data.SecureStore
 import com.aiworker.app.data.SettingsStore
+import com.aiworker.app.util.NetworkMonitor
+import com.aiworker.app.util.Speaker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class AiWorkerApp : Application() {
 
@@ -15,6 +24,17 @@ class AiWorkerApp : Application() {
         private set
     lateinit var settings: SettingsStore
         private set
+    lateinit var network: NetworkMonitor
+        private set
+    lateinit var browser: BrowserController
+        private set
+    lateinit var engine: AgentEngine
+        private set
+
+    /** TTS: pehli baar zaroorat par banta hai */
+    val speaker: Speaker by lazy { Speaker(this) }
+
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onCreate() {
         super.onCreate()
@@ -23,6 +43,15 @@ class AiWorkerApp : Application() {
         secure = SecureStore(this)
         settings = SettingsStore(this)
         createChannels()
+        network = NetworkMonitor(this)
+        browser = BrowserController(this)
+        engine = AgentEngine(this, { WebViewBrowserBackend(this, browser) }, network)
+        engine.restoreOnLaunch()
+        appScope.launch {
+            engine.narration.collect { text ->
+                if (settings.speakProgress) speaker.speak(text, "hi")
+            }
+        }
     }
 
     private fun createChannels() {
@@ -30,10 +59,14 @@ class AiWorkerApp : Application() {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_TASKS, "Tasks aur Reminders", NotificationManager.IMPORTANCE_HIGH)
         )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_AGENT, "AI agent live progress", NotificationManager.IMPORTANCE_LOW)
+        )
     }
 
     companion object {
         const val CHANNEL_TASKS = "tasks"
+        const val CHANNEL_AGENT = "agent_live"
         lateinit var instance: AiWorkerApp
             private set
     }
