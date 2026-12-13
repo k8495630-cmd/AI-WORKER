@@ -1,6 +1,8 @@
 package com.aiworker.app.ai
 
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -12,17 +14,59 @@ import java.net.URLEncoder
 /**
  * Google Gemini API (free tier). API key user khud Settings mein daalta hai,
  * APK mein koi key hardcode nahi hai.
+ *
+ * v2: busy (503/429/overloaded) ya network error par apne aap 3 baar dobara koshish
+ * (1s, 3s, 6s ruk kar), phir fallback models try karta hai. User ka chuna model hamesha pehle.
  */
 class GeminiClient(private val apiKey: String, private val model: String) {
 
     data class Turn(val role: String, val text: String) // role: "user" ya "model"
 
-    suspend fun generate(system: String, turns: List<Turn>, json: Boolean = false): String =
+    /** Status batane ke liye: attempt (1 se shuru), kaunsa model, fallback hai ya nahi. */
+    data class Status(val attempt: Int, val model: String, val isFallback: Boolean)
+
+    suspend fun generate(
+        system: String,
+        turns: List<Turn>,
+        json: Boolean = false,
+        onStatus: ((Status) -> Unit)? = null
+    ): String {
+        val models = (listOf(model.trim().ifEmpty { DEFAULT_PRIMARY }) + FALLBACK_MODELS).distinct()
+        var lastError: GeminiException? = null
+        var primaryError: GeminiException? = null
+        for ((mi, m) in models.withIndex()) {
+            val isFallback = mi > 0
+            // Primary model: 1 + 3 retries. Fallback models: 1 + 1 retry (taaki bahut der na lage).
+            val delays = if (isFallback) FALLBACK_DELAYS_MS else RETRY_DELAYS_MS
+            var attempt = 0
+            while (true) {
+                attempt++
+                onStatus?.invoke(Status(attempt, m, isFallback))
+                try {
+                    return callOnce(m, system, turns, json)
+                } catch (e: GeminiException) {
+                    lastError = e
+                    if (!isFallback) primaryError = e
+                    Log.w(TAG, "Gemini fail model=$m attempt=$attempt kind=${e.kind} http=${e.httpCode}: ${e.detail}", e)
+                    when (e.kind) {
+                        GeminiException.Kind.BAD_KEY, GeminiException.Kind.LOCATION -> throw e // dobara se fayda nahi
+                        GeminiException.Kind.MODEL_NOT_FOUND, GeminiException.Kind.QUOTA,
+                        GeminiException.Kind.BAD_REQUEST -> break // agla model try karo
+                        GeminiException.Kind.BUSY, GeminiException.Kind.NETWORK,
+                        GeminiException.Kind.EMPTY -> {
+                            if (attempt > delays.size) break
+                            delay(delays[attempt - 1])
+                        }
+                    }
+                }
+            }
+        }
+        val best = primaryError?.takeIf { it.kind != GeminiException.Kind.MODEL_NOT_FOUND } ?: lastError
+        throw best ?: GeminiException(GeminiException.Kind.BUSY, 0, "no models")
+    }
+
+    private suspend fun callOnce(m: String, system: String, turns: List<Turn>, json: Boolean): String =
         withContext(Dispatchers.IO) {
-            val url = URL(
-                "https://generativelanguage.googleapis.com/v1beta/models/" +
-                    URLEncoder.encode(model, "UTF-8") + ":generateContent"
-            )
             val body = JSONObject().apply {
                 put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
                 val contents = JSONArray()
@@ -37,31 +81,84 @@ class GeminiClient(private val apiKey: String, private val model: String) {
                 if (json) cfg.put("responseMimeType", "application/json")
                 put("generationConfig", cfg)
             }
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 20000
-                readTimeout = 60000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("x-goog-api-key", apiKey)
-            }
+            var conn: HttpURLConnection? = null
             try {
+                val url = URL(
+                    "https://generativelanguage.googleapis.com/v1beta/models/" +
+                        URLEncoder.encode(m, "UTF-8") + ":generateContent"
+                )
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 60000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("x-goog-api-key", apiKey)
+                }
                 conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
                 val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-                if (code !in 200..299) {
-                    val msg = runCatching { JSONObject(text).getJSONObject("error").getString("message") }
-                        .getOrDefault("HTTP $code")
-                    throw IOException("AI error: $msg")
-                }
-                val root = JSONObject(text)
+                if (code !in 200..299) throw classifyHttp(code, text)
+                val root = runCatching { JSONObject(text) }.getOrNull()
+                    ?: throw GeminiException(GeminiException.Kind.EMPTY, code, "bad json")
                 val cands = root.optJSONArray("candidates")
-                    ?: throw IOException("AI ne koi jawab nahi diya")
-                val parts = cands.getJSONObject(0).getJSONObject("content").getJSONArray("parts")
-                buildString { for (i in 0 until parts.length()) append(parts.getJSONObject(i).optString("text")) }
+                if (cands == null || cands.length() == 0) {
+                    throw GeminiException(GeminiException.Kind.EMPTY, code, "no candidates: " + text.take(300))
+                }
+                val parts = cands.getJSONObject(0).optJSONObject("content")?.optJSONArray("parts")
+                    ?: throw GeminiException(GeminiException.Kind.EMPTY, code, "no parts: " + text.take(300))
+                val out = buildString { for (i in 0 until parts.length()) append(parts.getJSONObject(i).optString("text")) }
+                if (out.isBlank()) throw GeminiException(GeminiException.Kind.EMPTY, code, "blank text")
+                out
+            } catch (e: GeminiException) {
+                throw e
+            } catch (e: IOException) {
+                // Timeout, "Software caused connection abort", UnknownHost, SSL waghera
+                throw GeminiException(GeminiException.Kind.NETWORK, 0, e.javaClass.simpleName + ": " + e.message, e)
             } finally {
-                conn.disconnect()
+                conn?.disconnect()
             }
         }
+
+    private fun classifyHttp(code: Int, body: String): GeminiException {
+        val err = runCatching { JSONObject(body).getJSONObject("error") }.getOrNull()
+        val msg = err?.optString("message").orEmpty()
+        val status = err?.optString("status").orEmpty()
+        val low = (msg + " " + status + " " + body.take(500)).lowercase()
+        val kind = when {
+            low.contains("api key not valid") || low.contains("api_key_invalid") ||
+                low.contains("api key expired") || code == 401 || code == 403 ||
+                status == "PERMISSION_DENIED" || status == "UNAUTHENTICATED" -> GeminiException.Kind.BAD_KEY
+            low.contains("location is not supported") -> GeminiException.Kind.LOCATION
+            code == 404 || status == "NOT_FOUND" -> GeminiException.Kind.MODEL_NOT_FOUND
+            code == 429 && (low.contains("per day") || low.contains("perday") || low.contains("daily")) ->
+                GeminiException.Kind.QUOTA
+            code == 429 || code == 500 || code == 502 || code == 503 || code == 504 ||
+                low.contains("overloaded") || low.contains("high demand") || low.contains("unavailable") ||
+                low.contains("try again later") -> GeminiException.Kind.BUSY
+            code == 400 -> GeminiException.Kind.BAD_REQUEST
+            else -> GeminiException.Kind.BUSY
+        }
+        return GeminiException(kind, code, "HTTP $code $status: $msg")
+    }
+
+    companion object {
+        private const val TAG = "AIWorker"
+        const val DEFAULT_PRIMARY = "gemini-flash-lite-latest"
+        /** Primary fail ho to inhe kram se try karte hain. */
+        val FALLBACK_MODELS = listOf("gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-flash-latest")
+        private val RETRY_DELAYS_MS = longArrayOf(1000, 3000, 6000)
+        private val FALLBACK_DELAYS_MS = longArrayOf(1000)
+    }
+}
+
+/** Gemini ki galti, saaf category ke saath. User ko [AiErrors.friendly] se aasaan bhasha mein dikhate hain. */
+class GeminiException(
+    val kind: Kind,
+    val httpCode: Int,
+    val detail: String,
+    cause: Throwable? = null
+) : IOException(detail, cause) {
+    enum class Kind { BUSY, NETWORK, BAD_KEY, QUOTA, LOCATION, MODEL_NOT_FOUND, BAD_REQUEST, EMPTY }
 }

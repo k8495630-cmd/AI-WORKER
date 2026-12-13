@@ -25,7 +25,7 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             if (runAttemptCount < 3) {
                 Result.retry()
             } else {
-                db.history().insert(TaskHistoryEntity(title = title, detail = "Fail: ${e.message}", status = "FAILED"))
+                db.history().insert(TaskHistoryEntity(title = title, detail = "Reminder nahi de paaye", status = "FAILED"))
                 Result.failure()
             }
         }

@@ -26,9 +26,13 @@ class Agent(private val client: GeminiClient?) {
         Always answer ONLY with JSON: {"reply":"...","steps":["..."],"actions":[...]}
     """.trimIndent()
 
-    suspend fun handle(history: List<GeminiClient.Turn>, message: String): AgentResult {
+    suspend fun handle(
+        history: List<GeminiClient.Turn>,
+        message: String,
+        onStatus: ((GeminiClient.Status) -> Unit)? = null
+    ): AgentResult {
         if (client == null) return offline(message)
-        val raw = client.generate(system, normalize(history + GeminiClient.Turn("user", message)), json = true)
+        val raw = client.generate(system, normalize(history + GeminiClient.Turn("user", message)), json = true, onStatus = onStatus)
         return parse(raw)
     }
 

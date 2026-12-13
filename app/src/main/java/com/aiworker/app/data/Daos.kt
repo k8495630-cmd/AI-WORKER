@@ -29,6 +29,9 @@ interface HistoryDao {
     @Insert
     suspend fun insert(h: TaskHistoryEntity): Long
 
+    @Query("SELECT * FROM task_history ORDER BY time ASC")
+    suspend fun list(): List<TaskHistoryEntity>
+
     @Query("DELETE FROM task_history")
     suspend fun clear()
 }
@@ -43,6 +46,9 @@ interface ScheduleDao {
 
     @Insert
     suspend fun insert(t: ScheduledTaskEntity): Long
+
+    @Query("SELECT * FROM scheduled_tasks ORDER BY firstRunAt ASC")
+    suspend fun list(): List<ScheduledTaskEntity>
 
     @Update
     suspend fun update(t: ScheduledTaskEntity)

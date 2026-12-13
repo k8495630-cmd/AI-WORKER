@@ -81,6 +81,7 @@ object ActionExecutor {
             }
         }
     } catch (e: Exception) {
-        false to "Kaam nahi ho paaya: ${e.message}"
+        android.util.Log.w("AIWorker", "action fail", e)
+        false to "Kaam nahi ho paaya. Dobara try karo."
     }
 }

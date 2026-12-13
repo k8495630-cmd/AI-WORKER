@@ -39,6 +39,7 @@ fun InstagramScreen(lang: String) {
     var topic by remember { mutableStateOf("") }
     var output by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
+    var aiStatus by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -71,11 +72,16 @@ fun InstagramScreen(lang: String) {
             loading = true
             scope.launch {
                 output = try {
-                    ContentAssistant(GeminiClient(key, core.settings.model)).captionAndHashtags(topic, kind, lang)
-                } catch (e: Exception) { "⚠️ ${e.message}" }
+                    ContentAssistant(GeminiClient(key, core.settings.model)).captionAndHashtags(topic, kind, lang) { st ->
+                        aiStatus = com.aiworker.app.ai.AiErrors.status(st, lang)
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) { "⚠️ " + com.aiworker.app.ai.AiErrors.friendly(e, lang) }
+                aiStatus = ""
                 loading = false
             }
-        }) { Text(if (loading) "…" else T.s(lang, "Caption + Hashtag banao", "Generate caption + hashtags")) }
+        }) { Text(if (loading) aiStatus.ifEmpty { "…" } else T.s(lang, "Caption + Hashtag banao", "Generate caption + hashtags")) }
 
         if (output.isNotBlank()) {
             OutlinedTextField(output, { output = it }, Modifier.fillMaxWidth(), minLines = 6,
@@ -139,7 +145,8 @@ private fun shareToInstagram(ctx: Context, picked: Uri, isVideo: Boolean, story:
         } ?: return false
         androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
     } catch (e: Exception) {
-        Toast.makeText(ctx, "File padh nahi paaye: ${e.message}", Toast.LENGTH_LONG).show(); return false
+        android.util.Log.w("AIWorker", "share file", e)
+        Toast.makeText(ctx, "File padh nahi paaye, doosri file chuno.", Toast.LENGTH_LONG).show(); return false
     }
     val intent = if (story) {
         Intent("com.instagram.share.ADD_TO_STORY").apply { setDataAndType(uri, type) }

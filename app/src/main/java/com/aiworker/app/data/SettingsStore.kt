@@ -30,5 +30,5 @@ class SettingsStore(ctx: Context) {
 
     fun clear() = prefs.edit().clear().apply()
 
-    companion object { const val DEFAULT_MODEL = "gemini-flash-latest" }
+    companion object { const val DEFAULT_MODEL = com.aiworker.app.ai.GeminiClient.DEFAULT_PRIMARY }
 }
