@@ -1,12 +1,14 @@
 # AI WORKER
 Personal AI automation assistant for Android (Hindi / English / Hinglish).
 
-**v3.0** turns AI Worker into an autonomous browser agent: give a task by text or voice and it opens websites, reads them, clicks, types and reports back, asking for your approval before anything that spends money, submits, posts or changes an account.
+**v4.0** makes Chat the home screen: multiple chats with history, photo/PDF/Word/Excel/video/audio/location attachments sent to Gemini, live voice conversation, 20 languages, and website tasks handed from chat to the autonomous browser agent (from v3). Normal actions run without asking; anything involving money waits for your final approval. OTP / CAPTCHA / password are always entered by you.
 
 ## Features
+- Chat home with history (new / rename / delete / search / pin), attachments, markdown replies, copy / share / speak
+- Live voice mode, 20 languages (auto-detect replies), TTS voice choice
 - AI agent with live progress, step log, screenshots, retry / resume / stop
 - In-app browser shared with the agent
-- Safety gate (approvals; OTP / CAPTCHA / password always by the user)
+- Safety gate: approval only for money actions (and permanent account deletion); OTP / CAPTCHA / password always by the user
 - Voice commands in Hindi & English, "ruko" / "stop" to halt
 - Chat assistant, reminders (once / daily / weekly), Instagram caption assistant, government form auto-fill
 - Memory (opt-in), backup / restore, dark / light theme

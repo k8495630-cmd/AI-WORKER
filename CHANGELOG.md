@@ -1,5 +1,41 @@
 # Changelog
 
+## v4.0 (versionCode 5) — Phase 1 of 4
+### Chat is the new home
+- One main Chat screen opens first. Left drawer: New chat, search, chat history, and every tool (Browser, AI agent Tasks, Agent dashboard, Forms, Meri jankari, Reminders, Instagram, Memory, Settings). Only working entries are shown (no Studio placeholder yet).
+- Chat history in Room (DB v3, migration 2→3): multiple conversations with new / open / rename / delete / search (title + message text) / pin. Old v3 chat messages are kept as one conversation "पुरानी चैट (v3)".
+- New design: "+" attach menu, empty state "Hello! मैं AI WORKER हूँ" with Hindi suggestion chips, mic, rounded bubbles, "AI सोच रहा है..." with "रोकें", approval card.
+
+### Attachments → Gemini multimodal
+- Camera (TakePicture via FileProvider), gallery (one or many photos), PDF, Word .docx (text from word/document.xml), Excel .xlsx (shared strings + sheet cells → tab text), video (inline up to 14 MB, Hindi error above), audio recording (MediaRecorder m4a, playback) and audio files, other text files, location (LocationManager, permission asked; lat/long + Google Maps link).
+- Photos are EXIF-rotated and downscaled to 1600 px JPEG. Files are copied into the app (files/attachments) — URIs are never sent as text. Images/PDF/video/audio go as `inline_data` parts, streamed as base64 (fixed-length request, no giant string in memory). Total inline cap 14 MB (Gemini 20 MB request limit incl. base64), max 10 files, Hindi errors.
+- Attachment chips with remove; messages show photo thumbnails (tap to open), file names, audio play button, location link.
+
+### Replies, voice, languages
+- Reply actions: copy, share, speak. Markdown basics: bold, italic, inline code, code blocks, headings, bullet/numbered lists, clickable links and bare URLs, simple tables.
+- Live voice mode (top-bar button): listen → reply → speak → listen loop; tap the circle to interrupt speaking or stop thinking; saying "रुको/ruko/stop" pauses.
+- Voice reply on/off, TTS voice choice from installed voices, voice test.
+- Languages: AI auto-detects and replies in the user's language (or a fixed reply language). Settings list of 20 languages (Hindi, English, Sanskrit, Gujarati, Marathi, Punjabi, Bengali, Tamil, Telugu, Kannada, Malayalam, Odia, Urdu, Nepali, French, German, Spanish, Arabic, Chinese, Japanese) used for the mic (STT) locale. TTS depends on the phone's engines.
+
+### Agent from chat
+- Gemini decides per message: chat answer, phone actions (open app/link, search, reminder, dialer), or a website task. Tasks run through the v3 AgentEngine; the chat shows one live status line (आपका आदेश समझ रहा हूँ → वेबसाइट खोल रहा हूँ → पेज / फॉर्म पढ़ रहा हूँ → जानकारी निकाल रहा हूँ → काम पूरा हो गया / समस्या आई है) and a final report message with "पूरी जानकारी".
+
+### New approval policy (user's rule)
+- Normal actions run WITHOUT confirmation: open websites/apps, search, fill and submit normal forms, post/send, drafts.
+- Final approval REQUIRED for money: payment, UPI, bank transfer (IMPS/NEFT/RTGS), withdrawal, buying/selling investments, purchase/checkout/place order, paid booking, recharge, donation; any button on a payment/checkout page; AI-flagged money actions.
+- Also kept: permanently deleting/closing an account asks first (irreversible).
+- OTP / CAPTCHA / password / PIN / CVV / card numbers are always handed to the user and never typed by the AI; dangerous/illegal goals stay blocked; non-http links blocked.
+- Same rule for chat phone actions (`ChatActionPolicy`): only payment links need approval.
+
+### Settings
+- Language (reply + mic), voice (reply on/off, voice choice, test), Live voice auto-listen, model picker + custom model, storage (cache clear incl. WebView cache, delete unused attachment files, sizes), chat history (count, delete all, chat→agent routing toggle).
+
+### Tests (unit, CI)
+- OfficeExtractorTest (docx/xlsx), AttachmentRulesTest (size/mime/scaling/JSON), SafetyGateTest (new policy), ConversationMigrationTest (2→3, Robolectric) + MigrationTest now 1→3, ChatBrainTest (parse, routing, status lines, languages, base64 length), MarkdownParserTest.
+
+### Not in this phase
+- Photo/PDF Studio (Phase 2), accessibility phone control + floating dot (Phase 3), coding agent (Phase 4). Not device-tested.
+
 ## v3.0 (versionCode 3)
 ### New: autonomous AI agent
 - Agent engine: Planner (Gemini JSON) → SafetyGate → ActionExecutor → ResultAnalyzer → Verifier on finish.
