@@ -49,7 +49,7 @@ fun ChatHistoryDrawer(
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text("AI WORKER", style = MaterialTheme.typography.titleMedium)
-                    Text("v4.0", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("v4.1", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

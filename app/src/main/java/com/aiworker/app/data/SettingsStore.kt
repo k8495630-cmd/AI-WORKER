@@ -98,6 +98,13 @@ class SettingsStore(ctx: Context) {
         get() = prefs.getBoolean("chat_agent_routing", true)
         set(v) = prefs.edit().putBoolean("chat_agent_routing", v).apply()
 
+    /** v4.1: FREE web search (Gemini + Google Search grounding). Default chalu. */
+    private val _webSearch = MutableStateFlow(prefs.getBoolean("web_search", true))
+    val webSearchFlow: StateFlow<Boolean> = _webSearch
+    var webSearchEnabled: Boolean
+        get() = _webSearch.value
+        set(v) { prefs.edit().putBoolean("web_search", v).apply(); _webSearch.value = v }
+
     /** Aakhri khuli conversation. */
     var lastConversationId: Long
         get() = prefs.getLong("last_conversation", 0L)
@@ -108,6 +115,7 @@ class SettingsStore(ctx: Context) {
         _theme.value = "system"; _lang.value = "hi"
         _speakProgress.value = true; _voiceStop.value = false; _memory.value = false
         _replyLang.value = "auto"; _sttLang.value = "hi"; _voiceReply.value = false
+        _webSearch.value = true
     }
 
     companion object { const val DEFAULT_MODEL = com.aiworker.app.ai.GeminiClient.DEFAULT_PRIMARY }

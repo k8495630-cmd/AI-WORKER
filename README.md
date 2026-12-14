@@ -1,9 +1,12 @@
 # AI WORKER
 Personal AI automation assistant for Android (Hindi / English / Hinglish).
 
-**v4.0** makes Chat the home screen: multiple chats with history, photo/PDF/Word/Excel/video/audio/location attachments sent to Gemini, live voice conversation, 20 languages, and website tasks handed from chat to the autonomous browser agent (from v3). Normal actions run without asking; anything involving money waits for your final approval. OTP / CAPTCHA / password are always entered by you.
+**v4.1** adds FREE web search: for news, today's prices, weather, scores and other fresh questions the chat answers with Google Search (Gemini grounding on `gemini-2.5-flash-lite`, free tier) and shows tappable source links; a 🌐 button forces search. If the free daily search limit is hit, it says so and gives a normal answer.
+
+**v4.0** made Chat the home screen: multiple chats with history, photo/PDF/Word/Excel/video/audio/location attachments sent to Gemini, live voice conversation, 20 languages, and website tasks handed from chat to the autonomous browser agent (from v3). Normal actions run without asking; anything involving money waits for your final approval. OTP / CAPTCHA / password are always entered by you.
 
 ## Features
+- FREE web search (Gemini + Google Search grounding) with source chips, 🌐 force-search button, Settings on/off
 - Chat home with history (new / rename / delete / search / pin), attachments, markdown replies, copy / share / speak
 - Live voice mode, 20 languages (auto-detect replies), TTS voice choice
 - AI agent with live progress, step log, screenshots, retry / resume / stop

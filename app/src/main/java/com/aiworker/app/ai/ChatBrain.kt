@@ -11,7 +11,8 @@ data class ChatDecision(
     val taskGoal: String = "",
     val actions: List<AgentAction> = emptyList()
 ) {
-    enum class Mode { CHAT, TASK, ACTIONS }
+    /** WEB (v4.1) = taaza jaankari ke liye Google Search (grounding) se jawab. */
+    enum class Mode { CHAT, TASK, ACTIONS, WEB }
 }
 
 /**
@@ -21,10 +22,13 @@ data class ChatDecision(
  *  - ACTIONS: app kholna, link, reminder, dialer
  * User ki bhasha pehchaan kar usi mein jawab.
  */
-class ChatBrain(private val client: LlmClient?, private val replyLang: String = "auto") {
+class ChatBrain(
+    private val client: LlmClient?,
+    private val replyLang: String = "auto",
+    private val webEnabled: Boolean = false
+) {
 
-    fun systemPrompt(): String {
-        val langRule = if (replyLang == "auto" || Languages.byCode(replyLang) == null) {
+    fun langRule(): String = if (replyLang == "auto" || Languages.byCode(replyLang) == null) {
             "LANGUAGE: Detect the language AND script of the user's latest message and reply in exactly that " +
                 "language and script. Hindi in Devanagari -> reply in Devanagari Hindi. Hinglish (Hindi in Roman letters) -> " +
                 "reply in Hinglish. English -> English. Tamil -> Tamil, Gujarati -> Gujarati, Sanskrit -> Sanskrit, and so on for any language. " +
@@ -33,16 +37,29 @@ class ChatBrain(private val client: LlmClient?, private val replyLang: String = 
             val l = Languages.byCode(replyLang)!!
             "LANGUAGE: Always reply in ${l.english} (${l.native}), even if the user writes in another language."
         }
+
+    fun systemPrompt(): String {
+        val langRule = langRule()
+        val modes = if (webEnabled) "\"chat\"|\"web\"|\"task\"|\"actions\"" else "\"chat\"|\"task\"|\"actions\""
+        val webRule = if (webEnabled) """
+- "web": the answer needs FRESH or CURRENT information from the internet: news, today's/latest prices or rates
+  (gold, silver, petrol, mandi bhav, share price), weather, cricket/sports scores, exam results, train status, new
+  launches, recent events, government scheme updates, or any question with words like aaj, abhi, kal ka, latest,
+  today, now, current, is saal, 2025/2026. It is answered with Google Search. "reply" = one short line.
+  Prefer "web" over "task" for simply looking something up.
+""".trimEnd() else ""
+        val taskLookup = if (webEnabled) "" else """ look up live or
+  current information (prices, gold rate, weather, news, exam results, scheme status, train status),"""
         return """
 You are AI WORKER, a helpful personal AI assistant inside an Android app for an Indian user.
 $langRule
 
 Decide what the user's latest message needs and answer ONLY with a JSON object:
-{"mode":"chat"|"task"|"actions","reply":"...","task_goal":"...","actions":[...]}
+{"mode":$modes,"reply":"...","task_goal":"...","actions":[...]}
 
 mode rules:
-- "task": the request needs the app's own web browser to work on websites in several steps: look up live or
-  current information (prices, gold rate, weather, news, exam results, scheme status, train status), compare
+$webRule
+- "task": the request needs the app's own web browser to work on websites in several steps:$taskLookup compare
   products on shopping sites, open a portal and read something, or fill/submit a website form. Put a clear,
   complete, self-contained goal in "task_goal" (same language as the user, include every detail they gave).
   "reply" = one short line saying you are starting the work.
@@ -105,6 +122,7 @@ the user's own final approval; never claim money was sent. Never invent personal
             val actions = parseActions(obj.optJSONArray("actions"))
             val mode = when (obj.optString("mode").trim().lowercase()) {
                 "task" -> if (goal.isNotBlank()) ChatDecision.Mode.TASK else ChatDecision.Mode.CHAT
+                "web", "search", "web_search" -> ChatDecision.Mode.WEB
                 "actions", "action" -> if (actions.isNotEmpty()) ChatDecision.Mode.ACTIONS else ChatDecision.Mode.CHAT
                 else -> if (actions.isNotEmpty()) ChatDecision.Mode.ACTIONS else ChatDecision.Mode.CHAT
             }

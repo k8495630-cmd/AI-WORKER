@@ -191,29 +191,29 @@ class GeminiClient(private val apiKey: String, private val model: String) : LlmC
         return out
     }
 
-    private fun classifyHttp(code: Int, body: String): GeminiException {
-        val err = runCatching { JSONObject(body).getJSONObject("error") }.getOrNull()
-        val msg = err?.optString("message").orEmpty()
-        val status = err?.optString("status").orEmpty()
-        val low = (msg + " " + status + " " + body.take(500)).lowercase()
-        val kind = when {
-            low.contains("api key not valid") || low.contains("api_key_invalid") ||
-                low.contains("api key expired") || code == 401 || code == 403 ||
-                status == "PERMISSION_DENIED" || status == "UNAUTHENTICATED" -> GeminiException.Kind.BAD_KEY
-            low.contains("location is not supported") -> GeminiException.Kind.LOCATION
-            code == 404 || status == "NOT_FOUND" -> GeminiException.Kind.MODEL_NOT_FOUND
-            code == 429 && (low.contains("per day") || low.contains("perday") || low.contains("daily")) ->
-                GeminiException.Kind.QUOTA
-            code == 429 || code == 500 || code == 502 || code == 503 || code == 504 ||
-                low.contains("overloaded") || low.contains("high demand") || low.contains("unavailable") ||
-                low.contains("try again later") -> GeminiException.Kind.BUSY
-            code == 400 -> GeminiException.Kind.BAD_REQUEST
-            else -> GeminiException.Kind.BUSY
-        }
-        return GeminiException(kind, code, "HTTP $code $status: $msg")
-    }
-
     companion object {
+        fun classifyHttp(code: Int, body: String): GeminiException {
+            val err = runCatching { JSONObject(body).getJSONObject("error") }.getOrNull()
+            val msg = err?.optString("message").orEmpty()
+            val status = err?.optString("status").orEmpty()
+            val low = (msg + " " + status + " " + body.take(500)).lowercase()
+            val kind = when {
+                low.contains("api key not valid") || low.contains("api_key_invalid") ||
+                    low.contains("api key expired") || code == 401 || code == 403 ||
+                    status == "PERMISSION_DENIED" || status == "UNAUTHENTICATED" -> GeminiException.Kind.BAD_KEY
+                low.contains("location is not supported") -> GeminiException.Kind.LOCATION
+                code == 404 || status == "NOT_FOUND" -> GeminiException.Kind.MODEL_NOT_FOUND
+                code == 429 && (low.contains("per day") || low.contains("perday") || low.contains("daily")) ->
+                    GeminiException.Kind.QUOTA
+                code == 429 || code == 500 || code == 502 || code == 503 || code == 504 ||
+                    low.contains("overloaded") || low.contains("high demand") || low.contains("unavailable") ||
+                    low.contains("try again later") -> GeminiException.Kind.BUSY
+                code == 400 -> GeminiException.Kind.BAD_REQUEST
+                else -> GeminiException.Kind.BUSY
+            }
+            return GeminiException(kind, code, "HTTP $code $status: $msg")
+        }
+
         private const val TAG = "AIWorker"
         const val DEFAULT_PRIMARY = "gemini-flash-lite-latest"
         /** Primary fail ho to inhe kram se try karte hain. */

@@ -12,6 +12,9 @@ import com.aiworker.app.ai.ChatBrain
 import com.aiworker.app.ai.ChatDecision
 import com.aiworker.app.ai.FileGoneException
 import com.aiworker.app.ai.GeminiClient
+import com.aiworker.app.ai.WebAnswerer
+import com.aiworker.app.ai.WebSearch
+import com.aiworker.app.ai.WebSearchClient
 import com.aiworker.app.attach.AttachKind
 import com.aiworker.app.attach.AttachResult
 import com.aiworker.app.attach.Attachment
@@ -43,6 +46,8 @@ data class ChatReply(val id: Long, val text: String)
  * v4 chat: kai conversations, attachments (Gemini multimodal), Gemini ka faisla
  * (chat / agent task / phone actions), sirf paise wale kaam par manzoori.
  */
+const val KIND_SOURCES = "sources"
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -80,6 +85,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     val pending = MutableStateFlow<List<AgentAction>>(emptyList())
     private var pendingConversation = 0L
     val lastReply = MutableStateFlow<ChatReply?>(null)
+    /** v4.1: composer ka 🌐 button — har sawal par web search (jab tak band na karo). */
+    val forceWeb = MutableStateFlow(false)
     private var job: Job? = null
 
     init {
@@ -217,6 +224,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         return GeminiClient.Turn(if (m.fromUser) "user" else "model", text)
     }
 
+    fun toggleForceWeb() { forceWeb.value = !forceWeb.value }
+
     private fun currentTurn(text: String, atts: List<Attachment>): GeminiClient.Turn {
         val files = atts.filter { it.kind.inline && it.path.isNotBlank() }.map { GeminiClient.InlineFile(it.mime, it.path) }
         val desc = atts.joinToString("\n") { it.describeForModel() }
@@ -249,12 +258,21 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     ChatMessageEntity(text = msg, fromUser = true, conversationId = cid, attachments = Attachment.listToJson(atts))
                 )
                 convDao.touch(cid)
-                val history = chatDao.lastIn(cid, 31).reversed().dropLast(1).map { historyTurn(it) }
-                val decision = ChatBrain(client(), core.settings.replyLang)
-                    .decide(history, currentTurn(msg, atts)) { st ->
-                        progress.value = if (st.attempt <= 1 && !st.isFallback) "AI सोच रहा है..." else AiErrors.status(st, lang)
-                    }
-                val reply = handle(decision, cid, msg)
+                val history = chatDao.lastIn(cid, 31).reversed().dropLast(1)
+                    .filter { it.kind != KIND_SOURCES }.map { historyTurn(it) }
+                val webOn = core.settings.webSearchEnabled && core.secure.apiKey.isNotBlank()
+                val brain = ChatBrain(client(), core.settings.replyLang, webOn)
+                val turn = currentTurn(msg, atts)
+                val onStatus: (GeminiClient.Status) -> Unit = { st ->
+                    progress.value = if (st.attempt <= 1 && !st.isFallback) "AI सोच रहा है..." else AiErrors.status(st, lang)
+                }
+                val reply = if (webOn && forceWeb.value) {
+                    answerWithWeb(brain, history, turn, cid, webOn)
+                } else {
+                    val decision = brain.decide(history, turn, onStatus)
+                    if (decision.mode == ChatDecision.Mode.WEB) answerWithWeb(brain, history, turn, cid, webOn)
+                    else handle(decision, cid, msg)
+                }
                 lastReply.value = ChatReply(System.nanoTime(), reply)
                 answer(reply)
             } catch (e: CancellationException) {
@@ -293,7 +311,29 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun handle(d: ChatDecision, cid: Long, userText: String): String = when (d.mode) {
         ChatDecision.Mode.TASK -> handleTask(d, cid, userText)
         ChatDecision.Mode.ACTIONS -> handleActions(d, cid)
-        ChatDecision.Mode.CHAT -> { insertModel(cid, d.reply); d.reply }
+        ChatDecision.Mode.CHAT, ChatDecision.Mode.WEB -> { insertModel(cid, d.reply); d.reply }
+    }
+
+    /**
+     * v4.1: FREE web search. User ka model kuch bhi ho, grounded call gemini-2.5-flash-lite par.
+     * 429 par Hinglish sandesh + saada jawab. Sources alag "sources" message mein (chips).
+     */
+    private suspend fun answerWithWeb(
+        brain: ChatBrain, history: List<GeminiClient.Turn>, turn: GeminiClient.Turn, cid: Long, webOn: Boolean
+    ): String {
+        progress.value = if (webOn) "🌐 वेब पर खोज रहा हूँ…" else "AI सोच रहा है..."
+        val key = core.secure.apiKey
+        val web = if (webOn && key.isNotBlank()) WebSearchClient(key) else null
+        val lang = core.settings.lang.value
+        val ans = WebAnswerer(web, client()).answer(WebSearch.systemPrompt(brain.langRule()), history + turn) { st ->
+            progress.value = if (st.attempt <= 1 && !st.isFallback) "AI सोच रहा है..." else AiErrors.status(st, lang)
+        }
+        if (ans.quotaHit) notice(WebSearch.QUOTA_MSG_HI)
+        insertModel(cid, ans.text)
+        if (ans.sources.isNotEmpty() || ans.searchEntryHtml.isNotBlank()) {
+            insertModel(cid, WebSearch.toJson(ans), kind = KIND_SOURCES)
+        }
+        return ans.text
     }
 
     private suspend fun handleTask(d: ChatDecision, cid: Long, userText: String): String {

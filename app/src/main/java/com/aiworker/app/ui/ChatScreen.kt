@@ -42,10 +42,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.aiworker.app.AiWorkerApp
 import com.aiworker.app.agent.TaskStatus
+import com.aiworker.app.ai.WebSearch
+import com.aiworker.app.ai.WebSource
 import com.aiworker.app.attach.AttachKind
 import com.aiworker.app.attach.Attachment
 import com.aiworker.app.attach.AttachmentProcessor
@@ -140,6 +143,8 @@ fun ChatScreen(
     val live by core.engine.live.collectAsState()
     val sttLang by core.settings.sttLangFlow.collectAsState()
     val voiceReply by core.settings.voiceReplyFlow.collectAsState()
+    val webSearchOn by core.settings.webSearchFlow.collectAsState()
+    val forceWeb by vm.forceWeb.collectAsState()
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
     var menuOpen by remember { mutableStateOf(false) }
@@ -375,11 +380,27 @@ fun ChatScreen(
                             }
                         }
                     }
+                    if (webSearchOn && hasKey) {
+                        IconButton(onClick = {
+                            vm.toggleForceWeb()
+                            Toast.makeText(ctx, if (!forceWeb) "🌐 वेब सर्च चालू: हर सवाल Google पर खोजा जाएगा"
+                                else "🌐 वेब सर्च ज़रूरत पड़ने पर अपने आप", Toast.LENGTH_SHORT).show()
+                        }) {
+                            Icon(Icons.Filled.Language, contentDescription = "वेब सर्च",
+                                tint = if (forceWeb) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(if (forceWeb) 28.dp else 24.dp)
+                                    .then(if (forceWeb) Modifier.background(MaterialTheme.colorScheme.primaryContainer, CircleShape) else Modifier))
+                        }
+                    }
                     OutlinedTextField(
                         value = input, onValueChange = { input = it },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(24.dp),
-                        placeholder = { Text(if (listening) "सुन रहा हूँ… बोलिए" else "कुछ भी पूछिए या काम बताइए…") },
+                        placeholder = { Text(when {
+                            listening -> "सुन रहा हूँ… बोलिए"
+                            forceWeb && webSearchOn -> "🌐 वेब पर खोजें…"
+                            else -> "कुछ भी पूछिए या काम बताइए…"
+                        }) },
                         maxLines = 5
                     )
                     val canSend = (input.isNotBlank() || atts.isNotEmpty()) && !busy
@@ -516,6 +537,7 @@ private fun MessageItem(m: ChatMessageEntity, onSpeak: (String) -> Unit, onOpenT
                 }
             }
         }
+        m.kind == KIND_SOURCES -> WebSourcesRow(m.text)
         m.kind == "status" -> Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
             Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.widthIn(max = 320.dp).animateContentSize()
@@ -538,5 +560,64 @@ private fun MessageItem(m: ChatMessageEntity, onSpeak: (String) -> Unit, onOpenT
                 }
             }
         }
+    }
+}
+
+private fun openLink(ctx: Context, url: String) {
+    runCatching {
+        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.onFailure { Toast.makeText(ctx, "लिंक खोलने वाला ऐप नहीं मिला", Toast.LENGTH_SHORT).show() }
+}
+
+/** v4.1: web jawab ke neeche sources (tappable chips) + Google Search suggestions. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WebSourcesRow(json: String) {
+    val ctx = LocalContext.current
+    val data = remember(json) { WebSearch.fromJson(json) }
+    Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 24.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (data.sources.isNotEmpty()) {
+            Text("🌐 स्रोत", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                data.sources.forEachIndexed { i, s -> SourceChip(i + 1, s) { openLink(ctx, s.uri) } }
+            }
+        }
+        if (data.searchEntryHtml.isNotBlank()) SearchSuggestions(data.searchEntryHtml)
+    }
+}
+
+@Composable
+private fun SourceChip(n: Int, s: WebSource, onClick: () -> Unit) {
+    AssistChip(onClick = onClick,
+        label = { Text("$n. " + s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp),
+            style = MaterialTheme.typography.labelSmall) },
+        leadingIcon = { Icon(Icons.Filled.Link, null, Modifier.size(14.dp)) })
+}
+
+/** Google ka searchEntryPoint.renderedContent (Search suggestions) chhote WebView mein; tap par browser mein khulta hai. */
+@Composable
+private fun SearchSuggestions(html: String) {
+    Column {
+        Text("Google Search suggestions", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AndroidView(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp, max = 140.dp).clip(RoundedCornerShape(12.dp)),
+            factory = { c ->
+                android.webkit.WebView(c).apply {
+                    settings.javaScriptEnabled = false
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    isVerticalScrollBarEnabled = false
+                    webViewClient = object : android.webkit.WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean {
+                            openLink(c, request.url.toString()); return true
+                        }
+                    }
+                    tag = html
+                    loadDataWithBaseURL("https://www.google.com", html, "text/html", "utf-8", null)
+                }
+            },
+            update = { w ->
+                if (w.tag != html) { w.tag = html; w.loadDataWithBaseURL("https://www.google.com", html, "text/html", "utf-8", null) }
+            }
+        )
     }
 }

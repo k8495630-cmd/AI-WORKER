@@ -1,5 +1,16 @@
 # Changelog
 
+## v4.1 (versionCode 6) — FREE web search
+- Chat can search the web for free using Gemini API **Grounding with Google Search** (`tools: [{"google_search": {}}]`, REST `v1beta/models/gemini-2.5-flash-lite:generateContent`). Grounded calls always use `gemini-2.5-flash-lite` (free tier), whatever chat model is chosen.
+- Router: Gemini's chat router has a new `"web"` mode for fresh/current questions (news, today's prices/rates, weather, scores, results, "aaj", "abhi", latest). Simple look-ups now go to web search instead of the browser agent; multi-step website work still goes to the agent.
+- Composer globe 🌐 button: forces web search for every message while on (tap again to go back to automatic).
+- Sources under the reply as tappable link chips (from `groundingMetadata.groundingChunks[].web` uri/title, de-duplicated, max 8). Google's `searchEntryPoint.renderedContent` is shown as "Google Search suggestions" in a small WebView (JavaScript off; taps open the browser), as the Gemini terms require.
+- 429 / free-quota on web search: "Aaj ki free web search limit bhar gayi, normal jawab de raha hoon" and an automatic normal (ungrounded) answer from the chat model. Other web-search errors fall back silently; a wrong API key still shows the key error.
+- Settings → चैट history: "🌐 वेब सर्च" on/off (default on). No paywall, no in-app caps.
+- Sources are stored as a separate chat message (`kind = "sources"`), so no database migration; they are never sent back to Gemini as history.
+- CI prints a unit-test count line (`UNIT TESTS: total=… passed=…`) in the job log and step summary.
+- Tests: `WebSearchTest` (request JSON with google_search tool, endpoint/model, groundingMetadata parsing incl. de-dup, ungrounded/empty responses, sources JSON round-trip, success path, 429 → Hinglish message + plain fallback, daily-quota 429, other-error silent fallback, bad key rethrown, web disabled, router "web" mode).
+
 ## v4.0 (versionCode 5) — Phase 1 of 4
 ### Chat is the new home
 - One main Chat screen opens first. Left drawer: New chat, search, chat history, and every tool (Browser, AI agent Tasks, Agent dashboard, Forms, Meri jankari, Reminders, Instagram, Memory, Settings). Only working entries are shown (no Studio placeholder yet).

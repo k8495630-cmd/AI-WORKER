@@ -29,6 +29,20 @@ jobs:
       - name: Unit tests
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
 
+      - name: Unit test summary
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET, os
+          t=f=e=s=0
+          for p in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
+              r=ET.parse(p).getroot()
+              t+=int(r.get('tests',0)); f+=int(r.get('failures',0)); e+=int(r.get('errors',0)); s+=int(r.get('skipped',0))
+          line=f"UNIT TESTS: total={t} passed={t-f-e-s} failed={f} errors={e} skipped={s}"
+          print(line)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as fh: fh.write(line+"\n")
+          PY
+
       - name: Upload unit test reports
         if: always()
         uses: actions/upload-artifact@v4

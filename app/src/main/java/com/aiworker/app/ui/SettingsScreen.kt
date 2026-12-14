@@ -61,6 +61,7 @@ fun SettingsScreen(lang: String, vm: ChatViewModel? = null, onClearChat: () -> U
     val voiceReplyOn by core.settings.voiceReplyFlow.collectAsState()
     var liveAuto by remember { mutableStateOf(core.settings.liveAutoListen) }
     var routing by remember { mutableStateOf(core.settings.chatAgentRouting) }
+    val webSearchOn by core.settings.webSearchFlow.collectAsState()
     var voiceTick by remember { mutableIntStateOf(0) }
     var storageTick by remember { mutableIntStateOf(0) }
     var storageMsg by remember { mutableStateOf("") }
@@ -238,6 +239,9 @@ fun SettingsScreen(lang: String, vm: ChatViewModel? = null, onClearChat: () -> U
             SectionTitle("💬 चैट history")
             Text("कुल चैट: $chatCount", style = MaterialTheme.typography.bodyMedium)
             ToggleRow("वेबसाइट वाले काम चैट से AI एजेंट को अपने आप दो", routing) { routing = it; core.settings.chatAgentRouting = it }
+            ToggleRow("🌐 वेब सर्च (फ़्री, Google Search से ताज़ा जानकारी)", webSearchOn) { core.settings.webSearchEnabled = it }
+            Text("आज का भाव, मौसम, ख़बर, स्कोर जैसे सवालों पर AI अपने आप Google पर खोजकर जवाब देगा और नीचे स्रोत (links) दिखाएगा। " +
+                "चैट में 🌐 बटन दबाकर हर सवाल पर खोज करवा सकते हैं।", style = MaterialTheme.typography.labelSmall)
             Button(onClick = { confirmChats = true }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
                 Text("सारी चैट मिटाओ")
             }
@@ -352,7 +356,7 @@ fun SettingsScreen(lang: String, vm: ChatViewModel? = null, onClearChat: () -> U
         // ---------- About ----------
         GlassCard {
             SectionTitle(T.s(lang, "ℹ️ About", "ℹ️ About"))
-            Text("AI Worker v4.0 – Chat + Autonomous AI Agent", style = MaterialTheme.typography.bodyMedium)
+            Text("AI Worker v4.1 – Chat + Web search + Autonomous AI Agent", style = MaterialTheme.typography.bodyMedium)
             Text("✅ Sab features free aur unlocked: koi premium, paywall, in-app purchase ya app ki taraf se limit nahi (chat, messages, files, history, tasks, bhashayein). " +
                 "Sirf Google Gemini ki apni free limit lag sakti hai — bhar jaaye to app khud thodi der ruk kar dobara koshish karta hai.",
                 style = MaterialTheme.typography.bodySmall)
