@@ -1,0 +1,11 @@
+# Never commit Firebase config / secrets
+android-app/app/google-services.json
+.env
+**/build/
+.gradle/
+local.properties
+*.iml
+.idea/
+__pycache__/
+*.pyc
+.pytest_cache/
