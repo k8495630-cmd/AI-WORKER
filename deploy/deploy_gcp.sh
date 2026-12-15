@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# OUTDATED: old Google Cloud Run deploy (needs billing). Use Render free instead: docs/RENDER_FREE_SETUP_HI.md
 # Astra AI backend -> Cloud Run (free-tier friendly). Run from Google Cloud Shell:
 #   cd deploy && GCP_PROJECT_ID=your-project-id GEMINI_API_KEY=your-key ./deploy_gcp.sh
 set -euo pipefail

@@ -68,6 +68,9 @@ class MemoryCreateRequest(BaseModel):
     category: str = "general"
 
 
+TERMINAL_STATES = {TaskState.COMPLETED, TaskState.FAILED, TaskState.CANCELLED}
+
+
 class TaskRecord(BaseModel):
     task_id: str
     user_id: str
@@ -84,5 +87,9 @@ class TaskRecord(BaseModel):
     result_summary: Optional[str] = None
     error_message: Optional[str] = None
     retry_count: int = 0
+    # Local temp attachment ids used by this task (deleted when the task ends)
+    attachment_ids: List[str] = Field(default_factory=list)
+    # Step index the user explicitly approved (WAITING_FOR_APPROVAL gate)
+    approved_step_index: Optional[int] = None
     created_at: str
     updated_at: str

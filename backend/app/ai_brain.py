@@ -42,22 +42,9 @@ Return strictly valid JSON matching this schema:
 
 class GeminiBrain:
     def __init__(self) -> None:
-        self.settings = get_settings()
-        self._client = None
+        settings = get_settings()
+        self.client = genai.Client(api_key=settings.gemini_api_key)
         self.model_name = "gemini-2.5-flash"
-
-    @property
-    def is_configured(self) -> bool:
-        return bool(self.settings.gemini_api_key)
-
-    @property
-    def client(self):
-        # Lazy init: genai.Client raises when no API key is set.
-        if self._client is None:
-            if not self.is_configured:
-                raise RuntimeError("GEMINI_API_KEY is not configured")
-            self._client = genai.Client(api_key=self.settings.gemini_api_key)
-        return self._client
 
     def plan_and_respond(
         self,

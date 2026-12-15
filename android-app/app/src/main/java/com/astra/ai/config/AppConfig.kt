@@ -7,7 +7,7 @@ object AppConfig {
     const val SETUP_PENDING_MESSAGE =
         "Backend/Firebase setup pending. Astra abhi kaam nahi kar sakta — " +
             "backend (ASTRA_BACKEND_URL) aur Firebase (google-services.json) configure karke APK dobara build karein. " +
-            "See docs/SETUP_FREE_TIER.md."
+            "See docs/RENDER_FREE_SETUP_HI.md."
 
     fun isBackendUrlConfigured(url: String, placeholder: String): Boolean {
         val u = url.trim()

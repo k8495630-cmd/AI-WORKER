@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from google.cloud import firestore
+from firebase_admin import firestore as admin_firestore
+from app.firebase_init import init_firebase
 from app.models import TaskRecord, TaskState
 
 
@@ -10,18 +12,13 @@ def utc_now_iso() -> str:
 
 class FirestoreRepository:
     def __init__(self) -> None:
-        self._db = None
-
-    @property
-    def db(self):
-        # Lazy init so the app (and tests) can import without GCP credentials.
-        if self._db is None:
-            self._db = firestore.Client()
-        return self._db
+        # Uses the service-account credentials from FIREBASE_SERVICE_ACCOUNT_JSON (no ADC on HF Spaces).
+        self.db = admin_firestore.client(init_firebase())
 
     def _user_ref(self, user_id: str):
         return self.db.collection("users").document(user_id)
 
+    # --- Chat History ---
     def save_chat_message(
         self, user_id: str, session_id: str, role: str, content: str, language: str, task_id: Optional[str] = None
     ) -> None:
@@ -56,6 +53,7 @@ class FirestoreRepository:
         items.reverse()
         return items
 
+    # --- Long-Term User Memory ---
     def add_memory(self, user_id: str, fact: str, category: str = "general") -> str:
         doc_ref = self._user_ref(user_id).collection("memories").document()
         doc_ref.set(
@@ -81,6 +79,7 @@ class FirestoreRepository:
     def delete_memory(self, user_id: str, memory_id: str) -> None:
         self._user_ref(user_id).collection("memories").document(memory_id).delete()
 
+    # --- User Profile (Verified Phone Number with Consent & FCM Token) ---
     def save_verified_phone(self, user_id: str, phone_number: str) -> None:
         self._user_ref(user_id).set(
             {
@@ -98,6 +97,7 @@ class FirestoreRepository:
     def register_fcm_token(self, user_id: str, fcm_token: str) -> None:
         self._user_ref(user_id).set({"fcm_token": fcm_token, "updated_at": utc_now_iso()}, merge=True)
 
+    # --- Persistent Tasks & Recovery ---
     def create_task(self, task: TaskRecord) -> None:
         self.db.collection("tasks").document(task.task_id).set(task.model_dump())
 
@@ -125,7 +125,7 @@ class FirestoreRepository:
         return [TaskRecord(**d.to_dict()) for d in docs]
 
     def get_interrupted_running_tasks(self) -> List[TaskRecord]:
-        """Used on server startup to recover tasks interrupted during container restart."""
+        """Used on server startup to recover tasks interrupted during Space restart/sleep."""
         docs = (
             self.db.collection("tasks")
             .where("state", "in", [TaskState.QUEUED.value, TaskState.RUNNING.value])
@@ -133,6 +133,7 @@ class FirestoreRepository:
         )
         return [TaskRecord(**d.to_dict()) for d in docs]
 
+    # --- Audit Logs & GDPR/Privacy Deletion ---
     def write_audit_log(self, user_id: str, event: str, metadata: Dict[str, Any]) -> None:
         self._user_ref(user_id).collection("audit_logs").document().set(
             {

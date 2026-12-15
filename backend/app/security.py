@@ -5,15 +5,15 @@ from typing import Dict, Optional, Tuple
 from cryptography.fernet import Fernet
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-import firebase_admin
 from firebase_admin import auth as firebase_auth
 from app.config import get_settings
+from app.firebase_init import init_firebase
 
 security_scheme = HTTPBearer(auto_error=True)
 
 
 class SensitiveDataRedactionFilter(logging.Filter):
-    """Redacts OTPs, Bearer tokens, and secrets from all application logs."""
+    """Redacts OTPs, Bearer tokens, and phone numbers from all application logs."""
 
     OTP_PATTERN = re.compile(r"(otp[_\-\s:=]*['\"]?)(\d{4,8})(['\"]?)", re.IGNORECASE)
     BEARER_PATTERN = re.compile(r"(Bearer\s+)[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE)
@@ -42,7 +42,7 @@ def configure_secure_logging() -> None:
 class EphemeralOtpVault:
     """
     Stores OTPs ONLY in volatile process RAM encrypted with Fernet symmetric encryption.
-    Never written to Firestore, GCS, or logs. Automatically purges expired or consumed OTPs.
+    Never written to Firestore, disk, or logs. Automatically purges expired or consumed OTPs.
     """
 
     def __init__(self) -> None:
@@ -69,20 +69,15 @@ class EphemeralOtpVault:
             return None
         owner_id, encrypted_token, expires_at = entry
         if owner_id != user_id:
-            # Wrong user: do NOT consume/destroy the real owner's OTP.
+            # Wrong user: do not reveal or destroy the real owner's OTP
             return None
-        del self._store[task_id]
+        self._store.pop(task_id, None)
         if time.time() > expires_at:
             return None
         return self._cipher.decrypt(encrypted_token).decode("utf-8")
 
 
 otp_vault = EphemeralOtpVault()
-
-
-def init_firebase() -> None:
-    if not firebase_admin._apps:
-        firebase_admin.initialize_app()
 
 
 async def get_current_user_id(

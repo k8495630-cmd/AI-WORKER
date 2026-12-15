@@ -1,3 +1,5 @@
+> ⚠️ **OUTDATED (15 Dec 2026):** Ye purana Google Cloud (card wala) tarika hai. Ab backend Render Free par chalta hai — dekho [RENDER_FREE_SETUP_HI.md](RENDER_FREE_SETUP_HI.md).
+
 # Astra AI — Free Tier Setup Guide (Hinglish)
 
 Ye guide aapko step-by-step batati hai ki Astra AI ko **free** mein kaise chalana hai.

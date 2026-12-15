@@ -1,7 +1,7 @@
 import logging
 from typing import Dict, Optional
 from firebase_admin import messaging
-from app.security import init_firebase
+from app.firebase_init import init_firebase
 
 logger = logging.getLogger(__name__)
 

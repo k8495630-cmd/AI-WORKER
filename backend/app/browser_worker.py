@@ -1,8 +1,8 @@
+import asyncio
 import base64
 import logging
 from urllib.parse import urlparse
 from playwright.async_api import async_playwright, Page
-from google.cloud import storage
 from app.config import get_settings
 from app.database import FirestoreRepository
 from app.models import ActionType, PlannedStep, TaskRecord, TaskState
@@ -10,6 +10,14 @@ from app.notifications import send_push_notification
 from app.security import otp_vault
 
 logger = logging.getLogger(__name__)
+
+
+def chromium_launch_args(low_memory: bool = True) -> list:
+    """Chromium flags. low_memory adds --single-process/--no-zygote for Render free (512 MB)."""
+    args = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
+    if low_memory:
+        args += ["--single-process", "--no-zygote", "--disable-extensions", "--js-flags=--max-old-space-size=256"]
+    return args
 
 
 class IsolatedBrowserExecutor:
@@ -33,20 +41,11 @@ class IsolatedBrowserExecutor:
         return any(host == domain or host.endswith(f".{domain}") for domain in allowed)
 
     async def _capture_live_view(self, page: Page, task: TaskRecord) -> dict:
-        png_bytes = await page.screenshot(type="jpeg", quality=65, full_page=False)
-        b64_img = base64.b64encode(png_bytes).decode("utf-8")
-        public_url = None
-        if self.settings.gcs_bucket_name:
-            try:
-                client = storage.Client()
-                bucket = client.bucket(self.settings.gcs_bucket_name)
-                blob_path = f"users/{task.user_id}/tasks/{task.task_id}/latest.jpg"
-                blob = bucket.blob(blob_path)
-                blob.upload_from_string(png_bytes, content_type="image/jpeg")
-                public_url = blob_path
-            except Exception as exc:
-                logger.warning("Screenshot upload skipped: %s", str(exc))
-        return {"latest_screenshot_base64": b64_img, "latest_screenshot_url": public_url}
+        # Free mode: no Cloud Storage. The latest JPEG is kept inline (base64) on the
+        # Firestore task doc (well under the 1 MiB doc limit at this size/quality).
+        jpg_bytes = await page.screenshot(type="jpeg", quality=60, full_page=False)
+        b64_img = base64.b64encode(jpg_bytes).decode("utf-8")
+        return {"latest_screenshot_base64": b64_img, "latest_screenshot_url": None}
 
     async def _detect_captcha(self, page: Page) -> bool:
         captcha_selectors = [
@@ -77,8 +76,9 @@ class IsolatedBrowserExecutor:
         async with async_playwright() as pw:
             browser = await pw.chromium.launch(
                 headless=True,
-                args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
+                args=chromium_launch_args(self.settings.chromium_low_memory),
             )
+            # Strict per-task isolated incognito browser context
             context = await browser.new_context(
                 viewport={"width": 1280, "height": 800},
                 user_agent="Mozilla/5.0 (X11; Linux x86_64) AstraCloudAgent/1.0",
@@ -86,6 +86,7 @@ class IsolatedBrowserExecutor:
             page = await context.new_page()
 
             try:
+                # Re-navigate to saved URL if resuming after OTP/Approval
                 if task.current_step_index > 0:
                     for prev_step in task.steps[: task.current_step_index]:
                         if prev_step.action == ActionType.NAVIGATE and prev_step.url:
@@ -107,13 +108,18 @@ class IsolatedBrowserExecutor:
                         },
                     )
 
-                    if step.action == ActionType.REQUEST_APPROVAL or step.is_irreversible_or_payment:
+                    # Mandatory Human Approval Gate before Payment or Irreversible Submission.
+                    # The gate holds at this step until the user explicitly approves THIS step index;
+                    # only then is the step (e.g. the final submit/pay click) executed.
+                    needs_approval = step.action == ActionType.REQUEST_APPROVAL or step.is_irreversible_or_payment
+                    if needs_approval and latest_task.approved_step_index != idx:
                         visuals = await self._capture_live_view(page, task)
                         self.repo.update_task(
                             task_id,
                             {
                                 "state": TaskState.WAITING_FOR_APPROVAL.value,
-                                "current_step_index": idx + 1,
+                                "current_step_index": idx,
+                                "approved_step_index": None,
                                 "pending_prompt_reason": step.description,
                                 "approval_summary": {
                                     "action_description": step.description,
@@ -130,6 +136,9 @@ class IsolatedBrowserExecutor:
                             {"task_id": task_id, "state": TaskState.WAITING_FOR_APPROVAL.value},
                         )
                         return
+                    if needs_approval:
+                        # Approval is single-use: consume it before acting.
+                        self.repo.update_task(task_id, {"approved_step_index": None})
 
                     if step.action == ActionType.NAVIGATE:
                         if not step.url or not self._is_url_permitted(step.url):
@@ -162,6 +171,7 @@ class IsolatedBrowserExecutor:
                             await page.wait_for_timeout(1500)
 
                     elif step.action == ActionType.REQUEST_OTP:
+                        # Check if user already submitted OTP for resumption
                         otp_code = otp_vault.consume_otp(task_id, user_id)
                         if not otp_code:
                             visuals = await self._capture_live_view(page, task)
@@ -183,7 +193,7 @@ class IsolatedBrowserExecutor:
                             return
                         if step.selector:
                             await page.locator(step.selector).first.fill(otp_code, timeout=15000)
-                        del otp_code
+                        del otp_code  # Immediately clear local reference
 
                     elif step.action == ActionType.CHECK_CAPTCHA:
                         if await self._detect_captcha(page):
@@ -226,6 +236,7 @@ class IsolatedBrowserExecutor:
                         )
                         return
 
+                # Finalize if all steps executed without explicit EXTRACT_RESULT
                 visuals = await self._capture_live_view(page, task)
                 self.repo.update_task(
                     task_id,

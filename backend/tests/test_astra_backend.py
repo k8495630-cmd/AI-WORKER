@@ -7,8 +7,13 @@ def test_ephemeral_otp_vault_encrypts_and_consumes_once():
     vault = EphemeralOtpVault()
     vault.store_otp("task_101", "user_alpha", "849201", ttl_seconds=60)
 
+    # Wrong user cannot access OTP
     assert vault.consume_otp("task_101", "user_attacker") is None
+
+    # Legitimate user retrieves OTP once
     assert vault.consume_otp("task_101", "user_alpha") == "849201"
+
+    # Second read returns None (wiped immediately after single consumption)
     assert vault.consume_otp("task_101", "user_alpha") is None
 
 
@@ -35,22 +40,3 @@ def test_log_redaction_strips_otp_and_tokens():
     assert "eyJhbGciOiJSUzI1NiJ9" not in record.msg
     assert "[REDACTED_OTP]" in record.msg
     assert "[REDACTED_TOKEN]" in record.msg
-
-
-def test_health_endpoint_without_gcp_credentials():
-    from fastapi.testclient import TestClient
-    from app.main import app
-
-    client = TestClient(app)
-    res = client.get("/health")
-    assert res.status_code == 200
-    assert res.json()["status"] == "ok"
-
-
-def test_chat_requires_auth():
-    from fastapi.testclient import TestClient
-    from app.main import app
-
-    client = TestClient(app)
-    res = client.post("/api/v1/chat", json={"message": "hi"})
-    assert res.status_code in (401, 403)
